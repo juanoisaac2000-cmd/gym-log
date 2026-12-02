@@ -6,7 +6,7 @@ import { Icon, Graph } from './visuals.js';
 const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const english = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const kinds = ['working', 'warmup', 'drop', 'failure', 'backoff', 'superset', 'restpause'];
-const VERSION = '1.3.2';
+const VERSION = '1.3.3';
 const tabs = [['home', 'Inicio', 'Home'], ['dumbbell', 'Entrenar', 'Train'], ['calendar', 'Rutinas', 'Routines'], ['chart', 'Progreso', 'Progress'], ['user', 'Perfil', 'Profile']];
 const fmt = (n) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
 const time = (ms) => { const n = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
@@ -117,11 +117,26 @@ export class App extends React.Component {
             }
             x.modified = iso();
         } });
-        this.start = (d, date = dateKey()) => { if (this.active) {
+        this.start = (d, date = dateKey()) => { if (this.current?.sessions.some(x => x.status === 'active')) {
             this.nav(1);
             return;
-        } if (d?.rest)
-            d = undefined; this.change(s => { s.sessions.push(startSession(s, d, date)); }); this.setState({ homeWorkout: 'today' }); this.nav(1); };
+        } if (d && (d.rest || !d.exercises.length)) {
+            this.toast(this.t('Este día no tiene ejercicios programados.', 'This day has no scheduled exercises.'));
+            return;
+        } try {
+            this.change(s => { s.sessions.push(startSession(s, d, date)); });
+            this.setState({ homeWorkout: 'today' });
+            this.nav(1);
+        }
+        catch (err) {
+            this.toast(this.t('No se pudo iniciar la rutina: ', 'Could not start routine: ') + String(err));
+        } };
+        this.startChoice = (key) => { const date = dateKey(), s = this.current || this.s, d = resolveWorkout(s, date, key); if (key !== 'free' && !d) {
+            this.toast(this.t('No hay ejercicios disponibles para esa rutina. Elige otra o inicia una libre.', 'No exercises available for that routine. Choose another or start a free workout.'));
+            return;
+        } this.start(d, date); };
+        this.deleteProgram = (p) => { if (!confirm(this.t('¿Eliminar la rutina de ', 'Delete routine for ') + p.month + '? ' + this.t('Se eliminará la planificación mensual, pero no los entrenamientos realizados, la sesión activa ni las plantillas guardadas.', 'The monthly plan will be removed, but logged workouts, the active session and saved templates will be kept.')))
+            return; this.change(s => { s.programs = s.programs.filter(x => x.id !== p.id); }); this.setState({ routineEditing: false, week: 'base', day: 0, homeWorkout: 'today' }); this.toast(this.t('Rutina eliminada. Historial conservado.', 'Routine deleted. History preserved.')); };
         this.editProgram = (fn) => this.change(s => { const p = s.programs.find(p => p.month === this.state.month); if (p) {
             fn(p);
             p.modified = iso();
@@ -202,14 +217,23 @@ export class App extends React.Component {
     get unit() { return this.s.settings.unit; }
     equipmentName(e) { const names = { 'ex-012': ['Máquina de aperturas (pec deck)', 'Pec deck machine'], 'ex-013': ['Máquina de press de pecho', 'Chest press machine'], 'ex-023': ['Máquina de dominadas asistidas', 'Assisted pull-up machine'], 'ex-035': ['Máquina de remo', 'Row machine'], 'ex-045': ['Máquina de press de hombros', 'Shoulder press machine'], 'ex-049': ['Máquina de elevación lateral', 'Lateral raise machine'], 'ex-053': ['Máquina de aperturas inversas', 'Reverse pec deck'], 'ex-069': ['Máquina de curl de bíceps', 'Biceps curl machine'], 'ex-084': ['Máquina de extensión de tríceps', 'Triceps extension machine'], 'ex-097': ['Máquina de sentadilla hack', 'Hack squat machine'], 'ex-098': ['Prensa de piernas', 'Leg press machine'], 'ex-099': ['Prensa de piernas', 'Leg press machine'], 'ex-100': ['Máquina de extensión de cuádriceps', 'Leg extension machine'], 'ex-101': ['Máquina de extensión de cuádriceps', 'Leg extension machine'], 'ex-114': ['Máquina de curl femoral acostado', 'Lying leg curl machine'], 'ex-115': ['Máquina de curl femoral sentado', 'Seated leg curl machine'], 'ex-116': ['Máquina de curl femoral de pie', 'Standing leg curl machine'], 'ex-122': ['Máquina de hip thrust', 'Hip thrust machine'], 'ex-127': ['Máquina de abducción de cadera', 'Hip abduction machine'], 'ex-132': ['Máquina de gemelos de pie', 'Standing calf raise machine'], 'ex-133': ['Máquina de gemelos sentado', 'Seated calf raise machine'], 'ex-141': ['Máquina de abdominales', 'Abdominal crunch machine'] }; const n = names[e.id]; return e.equipment === 'Machine' && n ? this.t(...n) : this.label(e.equipment); }
     get du() { return this.s.settings.distanceUnit || 'km'; }
-    groupSelect(value, change) { return field(this.t('Grupo de superserie', 'Superset group'), React.createElement("select", { value: value || '', onChange: ev => change(ev.target.value) },
-        React.createElement("option", { value: "" }, this.t('Sin grupo', 'No group')),
-        'ABCDEFGH'.split('').map(k => React.createElement("option", { key: k, value: k },
+    groupSelect(value, change) { return React.createElement("div", { className: "group-control" },
+        React.createElement("span", { className: "muted" }, this.t('Tipo de agrupación', 'Exercise grouping')),
+        React.createElement("div", { className: "row grouping-buttons" },
+            React.createElement("button", { type: "button", "aria-pressed": !value, className: !value ? 'selected' : '', onClick: () => change('') }, this.t('Serie simple', 'Single exercise')),
+            React.createElement("button", { type: "button", "aria-pressed": !!value, className: value ? 'selected' : '', onClick: () => change(value || 'A') }, this.t('Superserie', 'Superset'))),
+        value && field(this.t('Grupo de superserie', 'Superset group'), React.createElement("select", { value: value, onChange: ev => change(ev.target.value) }, 'ABCDEFGH'.split('').map(k => React.createElement("option", { key: k, value: k },
             this.t('Superserie', 'Superset'),
             " ",
-            k)))); }
+            k))))); }
     groupEdit(s, e) { return React.createElement("div", { className: "group-link" },
-        this.groupSelect(e.target.group, v => this.editSession(s.id, x => { const l = x.exercises.find(y => y.id === e.id); l.target.group = v || undefined; })),
+        this.groupSelect(e.target.group, v => this.editSession(s.id, x => { const l = x.exercises.find(y => y.id === e.id); l.target.group = v || undefined; if (!v) {
+            if (l.target.kind === 'superset')
+                l.target.kind = 'working';
+            for (const z of l.sets)
+                if (z.kind === 'superset')
+                    z.kind = 'working';
+        } })),
         e.target.group && React.createElement("small", { className: "accent" }, s.exercises.filter(x => x.target.group === e.target.group).map(x => this.name(x.exercise)).join(' + '))); }
     cardioCard(s, e, i) { const z = e.sets[0]; if (!z)
         return null; const c = z.cardio || { distanceKm: 0 }, u = this.du, d = distance(c.distanceKm, u), edit = (fn) => this.setEdit(s.id, e.id, z.id, fn), ce = (key, n) => edit(x => { x.cardio = { distanceKm: 0, ...x.cardio, [key]: n }; }), speed = z.seconds ? d * 3600 / z.seconds : 0; return React.createElement("section", { key: e.id, className: "card exercise" },
@@ -293,11 +317,15 @@ export class App extends React.Component {
             Array.from(groups, ([group, items]) => React.createElement("optgroup", { key: group, label: group }, items.map(x => React.createElement("option", { key: x.key, value: x.key }, x.template ? x.day.name || this.t('Sin nombre', 'Unnamed') : `${(s.settings.language === 'es' ? weekdays : english)[x.weekday]} · ${x.day.name || this.t('Sin nombre', 'Unnamed')}${x.week !== 'base' ? ' · ' + this.t('Semana', 'Week') + ' ' + x.week : ' · ' + this.t('Semana base', 'Base week')}`)))))),
         React.createElement("p", { className: "muted workout-choice-preview" }, selected ? `${selected.exercises.length} ${this.t('ejercicios', 'exercises')} · ${selected.name || this.t('Rutina', 'Routine')}` : this.t('Agrega los ejercicios durante la sesión.', 'Add exercises during the session.')),
         selection !== 'today' && selection !== 'free' && React.createElement("small", { className: "muted" }, this.t('Se registra hoy sin cambiar el calendario.', 'Logged today without changing the schedule.')),
-        React.createElement("button", { className: "primary", onClick: () => { const d = resolveWorkout(this.s, dateKey(), selection); if (selection !== 'free' && !d) {
-                this.setState({ homeWorkout: 'today' });
-                this.toast(this.t('La rutina ya no está disponible.', 'Routine is no longer available.'));
-                return;
-            } this.start(d, dateKey()); } },
+        selected && React.createElement("details", { className: "workout-preview" },
+            React.createElement("summary", null, this.t('Ver ejercicios de esta rutina', 'View exercises in this routine')),
+            selected.exercises.map(t => { const e = s.exercises.find(x => x.id === t.exerciseId); return React.createElement("div", { className: "line-item", key: t.id },
+                React.createElement("div", null,
+                    e ? this.name(e) : t.exerciseId,
+                    React.createElement("small", null,
+                        e?.measure === 'cardio' ? `${(t.duration || 0) / 60} min` : `${t.sets} × ${t.min}–${t.max} · RIR ${t.rir}`,
+                        t.group ? ' · ' + this.t('Superserie', 'Superset') + ' ' + t.group : ''))); })),
+        React.createElement("button", { className: "primary", onClick: () => this.startChoice(selection) },
             React.createElement(Icon, { name: "dumbbell" }),
             this.t('Iniciar entrenamiento', 'Start workout'))); }
     dashboard() { const s = this.s, now = dateKey(), start = weekStart(now, s.settings.weekStart), month = now.slice(0, 7), all = completed(s), w = all.filter(x => x.date >= start && x.date <= now), m = all.filter(x => x.date.startsWith(month) && x.date <= now), sum = (xs, key) => xs.reduce((n, x) => n + stats(x, s.settings.warmups)[key], 0), today = planned(s, now), vis = (x) => s.settings.dashboard.includes(x), prevMonth = shiftDate(month + '-01', -1).slice(0, 7), prev = all.filter(x => x.date.startsWith(prevMonth)); let expected = 0, fulfilled = 0; for (let d = month + '-01'; d <= now; d = shiftDate(d, 1)) {
@@ -357,12 +385,16 @@ export class App extends React.Component {
         const x = this.state.editId ? this.s.sessions.find(x => x.id === this.state.editId) : this.active;
         if (!x)
             return React.createElement(React.Fragment, null,
-                this.header(this.t('REGISTRO', 'LOG'), 'Workout'),
+                this.header(this.t('REGISTRO', 'LOG'), this.t('Entrenar', 'Train')),
                 React.createElement("section", { className: "hero" },
                     React.createElement("h2", null, this.t('Listo para entrenar', 'Ready to train')),
-                    React.createElement("p", null, this.t('Inicia una sesión libre o la rutina de hoy.', 'Start a free session or today’s routine.')),
-                    button(this.t('Iniciar rutina de hoy', 'Start today’s routine'), () => this.start(planned(this.s, dateKey())), 'primary'),
-                    button(this.t('Entrenamiento libre', 'Free workout'), () => this.start(), 'secondary')),
+                    React.createElement("p", null, this.t('Elige la rutina de hoy, de otro día o una sesión libre.', 'Choose today’s routine, another day or a free workout.')),
+                    resolveWorkout(this.s, dateKey(), 'today') ? React.createElement("button", { className: "secondary full", onClick: () => this.startChoice('today') },
+                        this.t('Iniciar rutina de hoy', 'Start today’s routine'),
+                        " \u00B7 ",
+                        resolveWorkout(this.s, dateKey(), 'today').name || this.t('Sin nombre', 'Unnamed')) : React.createElement("p", { className: "muted" }, this.t('Hoy no hay una rutina con ejercicios programados.', 'No workout with exercises scheduled today.')),
+                    this.homeWorkoutPicker(dateKey()),
+                    button(this.t('Entrenamiento libre', 'Free workout'), () => this.startChoice('free'), 'secondary full')),
                 this.card(this.t('Historial', 'History'), completed(this.s).reverse().map(s => React.createElement("button", { className: "line-item", key: s.id, onClick: () => this.setState({ editId: s.id }) },
                     React.createElement("div", null,
                         s.name,
@@ -576,14 +608,17 @@ export class App extends React.Component {
                     this.toast('Month not found'); })) : React.createElement("section", { className: "hero" },
                 React.createElement("h2", null, p.name || this.t('Programa mensual', 'Monthly program')),
                 React.createElement("p", null, p.goal || this.t('Programa guardado para este mes.', 'Saved program for this month.')),
-                button(this.t('Editar rutina', 'Edit routine'), () => this.setState({ routineEditing: true, week: 'base', day: 0 }), 'primary')),
-            this.card(this.t('Programas guardados', 'Saved programs'), this.s.programs.slice().sort((a, b) => b.month.localeCompare(a.month)).map(p => React.createElement("button", { key: p.id, className: "line-item", onClick: () => this.setState({ month: p.month, week: 'base', day: 0, routineEditing: true }) },
-                React.createElement("div", null,
-                    p.month,
-                    " \u00B7 ",
-                    p.name || 'Program',
-                    React.createElement("small", null, p.archived ? 'Archived' : p.deload ? 'Deload' : p.goal)),
-                React.createElement(Icon, { name: "chevron" }))))),
+                button(this.t('Editar rutina', 'Edit routine'), () => this.setState({ routineEditing: true, week: 'base', day: 0 }), 'primary'),
+                button(this.t('Eliminar rutina', 'Delete routine'), () => this.deleteProgram(p), 'danger full')),
+            this.card(this.t('Programas guardados', 'Saved programs'), this.s.programs.slice().sort((a, b) => b.month.localeCompare(a.month)).map(p => React.createElement("div", { key: p.id, className: "line-item saved-program" },
+                React.createElement("button", { className: "saved-program-open", onClick: () => this.setState({ month: p.month, week: 'base', day: 0, routineEditing: true }) },
+                    React.createElement("div", null,
+                        p.month,
+                        " \u00B7 ",
+                        p.name || this.t('Programa', 'Program'),
+                        React.createElement("small", null, p.archived ? this.t('Archivada', 'Archived') : p.deload ? 'Deload' : p.goal)),
+                    React.createElement(Icon, { name: "chevron" })),
+                React.createElement("button", { className: "danger", "aria-label": this.t('Eliminar rutina de ', 'Delete routine for ') + p.month, onClick: () => this.deleteProgram(p) }, this.t('Eliminar', 'Delete')))))),
         editing && p && React.createElement(React.Fragment, null,
             React.createElement("section", { className: "card" },
                 field(this.t('Nombre del programa', 'Program name'), React.createElement("input", { placeholder: "Push / Pull / Legs", value: p.name, onChange: e => this.editProgram(x => x.name = e.target.value) })),
@@ -593,7 +628,8 @@ export class App extends React.Component {
                     button(this.t('Duplicar mes', 'Duplicate month'), () => { const m = prompt('Destination YYYY-MM', shiftDate(p.month + '-01', 32).slice(0, 7)); if (!m || !/^\d{4}-(0[1-9]|1[0-2])$/.test(m) || m === p.month)
                         return; if (this.s.programs.some(x => x.month === m) && !confirm('Replace destination month? Historical sessions are preserved.'))
                         return; this.change(s => { s.programs = s.programs.filter(x => x.month !== m); s.programs.push(copyProgram(p, m)); }); this.setState({ month: m, week: 'base' }); }),
-                    button(p.deload ? 'Deload ✓' : 'Deload', () => this.editProgram(x => x.deload = !x.deload)))),
+                    button(p.deload ? 'Deload ✓' : 'Deload', () => this.editProgram(x => x.deload = !x.deload)),
+                    button(this.t('Eliminar rutina', 'Delete routine'), () => this.deleteProgram(p), 'danger'))),
             React.createElement("div", { className: "row" },
                 field(this.t('Semana', 'Week'), React.createElement("select", { value: week, onChange: e => this.setState({ week: e.target.value }) },
                     React.createElement("option", { value: "base" }, "Base / default"),
@@ -620,7 +656,9 @@ export class App extends React.Component {
                             x.weeks[week] = x.days.map(copyDay); (week === 'base' ? x.days : x.weeks[week])[n - 1] = copyDay(d); }); }),
                     button(this.t('Guardar plantilla', 'Save template'), () => { if (!d.exercises.length)
                         return; this.change(s => s.templates.push(copyDay(d))); this.toast('Template saved'); }),
-                    button(this.t('Usar plantilla', 'Use template'), () => this.setState({ modal: 'templates' }))),
+                    button(this.t('Usar plantilla', 'Use template'), () => this.setState({ modal: 'templates' })),
+                    (d.exercises.length > 0 || d.name) && button(this.t('Eliminar entrenamiento de este día', 'Delete this day’s workout'), () => { if (confirm(this.t('¿Eliminar la rutina de este día? El historial no se modificará.', 'Delete this day’s routine? History will not change.')))
+                        this.editDay(x => { x.name = ''; x.exercises = []; x.rest = true; }); }, 'danger')),
                 d.exercises.map((t, i) => this.targetCard(t, i)),
                 button(this.t('+ Agregar ejercicio', '+ Add exercise'), () => this.openLibrary('routine'), 'secondary full'),
                 !d.rest && button(this.t('Entrenar este día', 'Train this day'), () => this.start(d), 'primary')),
@@ -638,7 +676,11 @@ export class App extends React.Component {
         e.measure === 'cardio' ? React.createElement(React.Fragment, null,
             field(this.t('Duración objetivo (min)', 'Target duration (min)'), num('Minutes', (t.duration || 0) / 60, n => edit(x => x.duration = n * 60), 0, 1440)),
             field(this.t('Distancia objetivo', 'Target distance') + ' (' + this.du + ')', num('Distance', Math.round(distance(t.distanceKm || 0, this.du) * 100) / 100, n => edit(x => x.distanceKm = toKm(n, this.du)), 0, 1000, .01))) : React.createElement(React.Fragment, null,
-            this.groupSelect(t.group, v => edit(x => x.group = v || undefined)),
+            this.groupSelect(t.group, v => edit(x => { x.group = v || undefined; if (!v && x.kind === 'superset')
+                x.kind = 'working'; })),
+            t.group && React.createElement("small", { className: "accent" }, this.day?.exercises.filter(x => x.group === t.group).map(x => { const e = this.s.exercises.find(y => y.id === x.exerciseId); return e ? this.name(e) : x.exerciseId; }).join(' + ')),
+            field(this.t('Tipo de serie', 'Set type'), React.createElement("select", { "aria-label": this.t('Tipo de serie programada', 'Planned set type'), value: t.kind === 'superset' ? 'working' : t.kind || 'working', onChange: ev => edit(x => { x.kind = ev.target.value; if (!['drop', 'restpause'].includes(x.kind || ''))
+                    delete x.drops; }) }, kinds.filter(k => k !== 'superset').map(k => React.createElement("option", { key: k, value: k }, this.label(k))))),
             React.createElement("div", { className: "target-grid" },
                 field(this.t('Series', 'Sets'), num('Target sets', t.sets, n => edit(x => x.sets = n), 1, 50)),
                 field(this.t('Reps mín.', 'Min reps'), num('Minimum reps', t.min, n => edit(x => { x.min = n; x.max = Math.max(n, x.max); }), 1, 500)),
