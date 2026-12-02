@@ -1,0 +1,1 @@
+const React=window.React; if(!React.Fragment) React.Fragment=function Fragment({children}){return children==null?null:Array.isArray(children)?children:[children]}; export default React;

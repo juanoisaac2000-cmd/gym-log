@@ -1,0 +1,1 @@
+import React from './react.js';import {App} from './app.js';import {nativeStore} from './native-store.js';window.ReactDOM.render(React.createElement(App,{store:nativeStore}),document.getElementById('root'));if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.error));
