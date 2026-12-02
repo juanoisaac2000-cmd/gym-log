@@ -23,7 +23,8 @@ export function normalize(raw) {
     const str = (v) => typeof v === 'string';
     const ids = new Set(s.exercises.map(x => x.id));
     const checkTarget = (t) => { if (!t || !str(t.id) || !ids.has(t.exerciseId) || !Number.isInteger(t.sets) || !validNum(t.sets, 1, 50) || !Number.isInteger(t.min) || !Number.isInteger(t.max) || !validNum(t.min, 1, 500) || !validNum(t.max, t.min, 500) || !validNum(t.rir, 0, 20) || !validNum(t.rest, 0, 3600) || !validNum(t.increment) || (t.weight !== undefined && !validNum(t.weight)))
-        throw Error('Invalid target'); };
+        throw Error('Invalid target'); if ((t.group !== undefined && !/^[A-H]$/.test(t.group)) || (t.duration !== undefined && !validNum(t.duration, 0, 86400)) || (t.distanceKm !== undefined && !validNum(t.distanceKm, 0, 10000)) || (t.notes !== undefined && (!str(t.notes) || t.notes.length > 4000)) || (t.kind !== undefined && !['working', 'warmup', 'drop', 'failure', 'backoff', 'superset', 'restpause'].includes(t.kind)) || (t.drops !== undefined && (!Array.isArray(t.drops) || t.drops.length > 30 || !['drop', 'restpause'].includes(t.kind) || t.drops.some((d) => !d || !validNum(d.weight) || !Number.isInteger(d.reps) || !validNum(d.reps, 1, 500) || (d.rir !== undefined && !validNum(d.rir, 0, 20)) || (d.seconds !== undefined && !validNum(d.seconds, 0, 3600))))))
+        throw Error('Invalid advanced target'); };
     const day = (d) => { if (!d || !str(d.id) || !str(d.name) || !Array.isArray(d.exercises))
         throw Error('Invalid day'); d.exercises.forEach(checkTarget); };
     if (!s.settings || !['lb', 'kg'].includes(s.settings.unit) || !['es', 'en'].includes(s.settings.language) || !['dark', 'light', 'auto'].includes(s.settings.theme) || !/^#[0-9a-f]{6}$/i.test(s.settings.accent) || !str(s.settings.name) || !validNum(s.settings.rest, 0, 3600) || !validNum(s.settings.increment) || !Array.isArray(s.settings.dashboard) || !s.settings.goals || !validNum(s.settings.weekStart, 0, 6))

@@ -1,6 +1,7 @@
 import React from './react.js';
 import { backup, parseBackup, migrate } from './storage.js';
 import { uid, iso, dateKey, shiftDate, weekStart, fromDate, clone, kg, display, epley, blankProgram, copyDay, copyProgram, target, planned, completed, stats, setsFor, volume, previous, makeLog, startSession, records, progression, muscles, cardioMetrics, distance, toKm, roundDone, segments } from './model.js';
+import { parseRoutine, exportRoutine, importRoutine, exportAnalysis } from './routine-io.js';
 import { Icon, Graph } from './visuals.js';
 const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const english = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -19,7 +20,7 @@ const button = (label, click, cls = 'secondary') => React.createElement("button"
 export class App extends React.Component {
     constructor() {
         super(...arguments);
-        this.state = { data: null, tab: 0, month: dateKey().slice(0, 7), week: 'base', day: 0, date: dateKey(), modal: '', search: '', muscle: '', equip: '', favorites: false, editId: '', exerciseId: '', range: '3m', metric: 'weight', customStart: shiftDate(dateKey(), -28), customEnd: dateKey(), progressTab: 'exercises', now: Date.now(), error: '', message: '', saving: false, libraryMode: '', newExercise: false, editExercise: '', summary: '', bodyDraft: {}, phaseDraft: {} };
+        this.state = { routineText: '', routinePreview: null, routineDestination: '', routineError: '', data: null, tab: 0, month: dateKey().slice(0, 7), week: 'base', day: 0, date: dateKey(), modal: '', search: '', muscle: '', equip: '', favorites: false, editId: '', exerciseId: '', range: '3m', metric: 'weight', customStart: shiftDate(dateKey(), -28), customEnd: dateKey(), progressTab: 'exercises', now: Date.now(), error: '', message: '', saving: false, libraryMode: '', newExercise: false, editExercise: '', summary: '', bodyDraft: {}, phaseDraft: {} };
         this.queue = Promise.resolve();
         this.beeped = 0;
         this.current = null;
@@ -86,6 +87,14 @@ export class App extends React.Component {
             React.createElement("span", null, label),
             React.createElement("strong", null, value),
             sub && React.createElement("small", null, sub));
+        this.openRoutineImport = () => this.setState({ modal: 'routine-import', routineText: '', routinePreview: null, routineDestination: this.state.month, routineError: '' });
+        this.previewRoutine = (text) => { try {
+            const p = parseRoutine(text, this.s);
+            this.setState({ routineText: text, routinePreview: p, routineDestination: p.month, routineError: '' });
+        }
+        catch (e) {
+            this.setState({ routineText: text, routinePreview: null, routineError: String(e) });
+        } };
     }
     async componentDidMount() { try {
         const s = migrate(await this.props.store.load());
@@ -389,8 +398,68 @@ export class App extends React.Component {
             field(this.t('Descanso (s)', 'Rest (s)'), num('Rest seconds', e.target.rest, n => this.editSession(id, x => x.exercises.find(y => y.id === e.id).target.rest = n), 0, 3600)),
             button(this.t('Reemplazar', 'Replace'), () => this.openLibrary('replace:' + e.id))),
         React.createElement("input", { placeholder: this.t('Notas del ejercicio', 'Exercise notes'), value: e.notes, onChange: ev => this.editSession(id, x => x.exercises.find(y => y.id === e.id).notes = ev.target.value) })); }
+    routineImport() { const p = this.state.routinePreview, month = this.state.routineDestination, existing = this.s.programs.some(x => x.month === month); return React.createElement(React.Fragment, null,
+        React.createElement("p", null, this.t('Importa un archivo de rutina o pega el JSON de ChatGPT. No se modifica el historial ni el perfil.', 'Import a routine file or paste JSON from ChatGPT. History and profile are not modified.')),
+        field(this.t('Archivo JSON', 'JSON file'), React.createElement("input", { type: "file", accept: ".json,application/json,text/plain", onChange: async (e) => { const f = e.target.files?.[0]; if (!f)
+                return; if (f.size > 2000000) {
+                this.setState({ routinePreview: null, routineError: 'File too large / Archivo demasiado grande' });
+                return;
+            } try {
+                this.previewRoutine(await f.text());
+            }
+            catch (err) {
+                this.setState({ routinePreview: null, routineError: String(err) });
+            } } })),
+        field(this.t('Pegar JSON', 'Paste JSON'), React.createElement("textarea", { rows: 6, value: this.state.routineText, onChange: e => this.setState({ routineText: e.target.value, routinePreview: null, routineError: '' }) })),
+        button(this.t('Validar y previsualizar', 'Validate and preview'), () => this.previewRoutine(this.state.routineText), 'primary'),
+        this.state.routineError && React.createElement("p", { role: "alert", className: "error" }, this.state.routineError),
+        p && React.createElement(React.Fragment, null, this.card(p.name || this.t('Programa', 'Program'), React.createElement(React.Fragment, null,
+            React.createElement("p", null, p.goal),
+            field(this.t('Mes de destino', 'Destination month'), React.createElement("input", { type: "month", value: month, onChange: e => this.setState({ routineDestination: e.target.value }) })),
+            p.days.map((d, i) => React.createElement("details", { key: d.id },
+                React.createElement("summary", null,
+                    (this.s.settings.language === 'es' ? weekdays : english)[i],
+                    " \u00B7 ",
+                    d.name || this.t('Descanso', 'Rest'),
+                    " \u00B7 ",
+                    d.exercises.length),
+                d.exercises.map(t => React.createElement("div", { key: t.id, className: "line-item" },
+                    React.createElement("div", null,
+                        this.name(this.s.exercises.find(e => e.id === t.exerciseId)),
+                        React.createElement("small", null,
+                            t.sets,
+                            " \u00D7 ",
+                            t.min,
+                            "\u2013",
+                            t.max,
+                            " \u00B7 RIR ",
+                            t.rir,
+                            t.group ? ' · SS ' + t.group : '',
+                            t.duration ? ' · ' + t.duration / 60 + ' min' : '',
+                            t.drops?.length ? ' · ' + t.drops.length + ' drops' : '')))))),
+            React.createElement("p", null,
+                Object.keys(p.weeks).length,
+                " ",
+                this.t('semanas personalizadas', 'custom weeks')),
+            existing && React.createElement("p", { className: "error" }, this.t('Ya existe una rutina en este mes. Solo se reemplazará si lo confirmas; las sesiones y reprogramaciones existentes se conservan.', 'A routine already exists for this month. Replacement requires confirmation; existing sessions and reschedules are preserved.')),
+            button(this.t('Importar programa', 'Import program'), () => { try {
+                if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))
+                    throw Error('Invalid month');
+                if (existing && !confirm(this.t('¿Reemplazar únicamente el programa de ' + month + '?', 'Replace only the program for ' + month + '?')))
+                    return;
+                this.change(s => { s.programs = importRoutine(s, p, month, existing).programs; });
+                this.setState({ modal: '', month, week: 'base', day: 0, routinePreview: null, routineText: '' });
+                this.toast(this.t('Programa importado', 'Program imported'));
+            }
+            catch (e) {
+                this.setState({ routineError: String(e) });
+            } }, 'primary'))))); }
     routines() { const p = this.program, d = this.day, week = this.state.week; return React.createElement(React.Fragment, null,
         this.header(this.t('PLANIFICACIÓN', 'PLANNING'), this.t('Rutinas', 'Routines')),
+        React.createElement("div", { className: "row wrap" },
+            button(this.t('Importar rutina / JSON', 'Import routine / JSON'), this.openRoutineImport, 'primary'),
+            p && button(this.t('Exportar rutina', 'Export routine'), () => download('gym-log-routine-' + p.month + '.json', exportRoutine(p), 'application/json')),
+            button(this.t('Exportar para análisis', 'Export for analysis'), () => download('gym-log-analysis.json', exportAnalysis(this.s), 'application/json'))),
         React.createElement("div", { className: "row month-control" },
             React.createElement("button", { "aria-label": "Previous month", onClick: () => this.setState({ month: shiftDate(this.state.month + '-01', -1).slice(0, 7), week: 'base' }) }, "\u2039"),
             React.createElement("input", { "aria-label": "Month", type: "month", value: this.state.month, onChange: e => e.target.value && this.setState({ month: e.target.value, week: 'base' }) }),
@@ -458,7 +527,9 @@ export class App extends React.Component {
                 React.createElement("button", { "aria-label": "Move target down", onClick: () => this.editDay(d => this.move(d.exercises, i, 1)) }, "\u2193"),
                 React.createElement("button", { "aria-label": "Remove target", onClick: () => { if (confirm('Remove exercise?'))
                         this.editDay(d => d.exercises.splice(i, 1)); } }, "\u00D7"))),
-        e.measure === 'cardio' ? field(this.t('Duración objetivo (min)', 'Target duration (min)'), num('Minutes', (t.duration || 0) / 60, n => edit(x => x.duration = n * 60), 0, 1440)) : React.createElement(React.Fragment, null,
+        e.measure === 'cardio' ? React.createElement(React.Fragment, null,
+            field(this.t('Duración objetivo (min)', 'Target duration (min)'), num('Minutes', (t.duration || 0) / 60, n => edit(x => x.duration = n * 60), 0, 1440)),
+            field(this.t('Distancia objetivo', 'Target distance') + ' (' + this.du + ')', num('Distance', Math.round(distance(t.distanceKm || 0, this.du) * 100) / 100, n => edit(x => x.distanceKm = toKm(n, this.du)), 0, 1000, .01))) : React.createElement(React.Fragment, null,
             this.groupSelect(t.group, v => edit(x => x.group = v || undefined)),
             React.createElement("div", { className: "target-grid" },
                 field(this.t('Series', 'Sets'), num('Target sets', t.sets, n => edit(x => x.sets = n), 1, 50)),
@@ -467,7 +538,14 @@ export class App extends React.Component {
                 field('RIR', num('Target RIR', t.rir, n => edit(x => x.rir = n), 0, 20)),
                 field(this.t('Descanso (s)', 'Rest (s)'), num('Target rest', t.rest, n => edit(x => x.rest = n), 0, 3600)),
                 field('+' + this.unit, num('Weight increment', display(t.increment, this.unit), n => edit(x => x.increment = kg(n, this.unit)), 0, 1000, .01)),
-                field('Load ' + this.unit, num('Target weight', display(t.weight || 0, this.unit), n => edit(x => x.weight = kg(n, this.unit)), 0, 10000, .01))))); }
+                field('Load ' + this.unit, num('Target weight', display(t.weight || 0, this.unit), n => edit(x => x.weight = kg(n, this.unit)), 0, 10000, .01)))),
+        t.kind && React.createElement("small", null,
+            this.label(t.kind),
+            " \u00B7 ",
+            t.drops?.length || 0,
+            " ",
+            this.t('etapas', 'stages')),
+        field(this.t('Notas del objetivo', 'Target notes'), React.createElement("textarea", { value: t.notes || '', onChange: e => edit(x => x.notes = e.target.value) }))); }
     selectExercise(e) { const mode = this.state.libraryMode; if (mode === 'routine') {
         this.editDay(d => { d.rest = false; d.exercises.push(target(e.id, this.s.settings)); });
         this.setState({ modal: '' });
@@ -870,10 +948,10 @@ export class App extends React.Component {
         modal && React.createElement("div", { className: "overlay", role: "dialog", "aria-modal": "true", "aria-label": modal },
             React.createElement("div", { className: "sheet" },
                 React.createElement("div", { className: "sheet-head" },
-                    React.createElement("h2", null, modal === 'library' ? this.t('Ejercicios', 'Exercises') : modal === 'templates' ? 'Templates' : this.t('Resumen', 'Summary')),
+                    React.createElement("h2", null, modal === 'library' ? this.t('Ejercicios', 'Exercises') : modal === 'templates' ? 'Templates' : modal === 'routine-import' ? this.t('Importar rutina', 'Import routine') : this.t('Resumen', 'Summary')),
                     React.createElement("button", { "aria-label": "Close dialog", onClick: () => this.setState({ modal: '' }) },
                         React.createElement(Icon, { name: "close" }))),
-                modal === 'library' ? this.library() : modal === 'templates' ? this.s.templates.map(d => React.createElement("button", { key: d.id, className: "line-item", onClick: () => { if (confirm('Replace day with template?')) {
+                modal === 'library' ? this.library() : modal === 'routine-import' ? this.routineImport() : modal === 'templates' ? this.s.templates.map(d => React.createElement("button", { key: d.id, className: "line-item", onClick: () => { if (confirm('Replace day with template?')) {
                         this.editDay(x => Object.assign(x, copyDay(d)));
                         this.setState({ modal: '' });
                     } } },
