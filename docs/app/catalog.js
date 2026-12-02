@@ -2,7 +2,7 @@ export const catalog = [
     {
         "id": "ex-001",
         "name": "Barbell Bench Press",
-        "es": "Press de banca",
+        "es": "Press de banca con barra",
         "muscle": "Chest",
         "secondary": [
             "Triceps",
@@ -41,7 +41,7 @@ export const catalog = [
     {
         "id": "ex-004",
         "name": "Dumbbell Bench Press",
-        "es": "Press con mancuernas",
+        "es": "Press de banca con mancuernas",
         "muscle": "Chest",
         "secondary": [
             "Triceps",
@@ -93,7 +93,7 @@ export const catalog = [
     {
         "id": "ex-008",
         "name": "Incline Dumbbell Fly",
-        "es": "Aperturas inclinadas",
+        "es": "Aperturas inclinadas con mancuernas",
         "muscle": "Chest",
         "secondary": [
             "Triceps",
@@ -119,7 +119,7 @@ export const catalog = [
     {
         "id": "ex-010",
         "name": "Low to High Cable Fly",
-        "es": "Aperturas ascendentes",
+        "es": "Aperturas en polea de abajo hacia arriba",
         "muscle": "Chest",
         "secondary": [
             "Triceps",
@@ -132,7 +132,7 @@ export const catalog = [
     {
         "id": "ex-011",
         "name": "High to Low Cable Fly",
-        "es": "Aperturas descendentes",
+        "es": "Aperturas en polea de arriba hacia abajo",
         "muscle": "Chest",
         "secondary": [
             "Triceps",
@@ -145,7 +145,7 @@ export const catalog = [
     {
         "id": "ex-012",
         "name": "Pec Deck",
-        "es": "Contractora de pecho",
+        "es": "Aperturas en máquina (pec deck)",
         "muscle": "Chest",
         "secondary": [
             "Triceps",
@@ -184,7 +184,7 @@ export const catalog = [
     {
         "id": "ex-015",
         "name": "Smith Incline Press",
-        "es": "Press inclinado en Smith",
+        "es": "Press inclinado en máquina Smith",
         "muscle": "Chest",
         "secondary": [
             "Triceps",
@@ -417,7 +417,7 @@ export const catalog = [
     {
         "id": "ex-032",
         "name": "Chest Supported Dumbbell Row",
-        "es": "Remo con apoyo de pecho",
+        "es": "Remo con mancuernas y apoyo de pecho",
         "muscle": "Back",
         "secondary": [
             "Biceps",
@@ -621,7 +621,7 @@ export const catalog = [
     {
         "id": "ex-047",
         "name": "Dumbbell Lateral Raise",
-        "es": "Elevaciones laterales",
+        "es": "Elevaciones laterales con mancuernas",
         "muscle": "Shoulders",
         "secondary": [
             "Triceps",
@@ -660,7 +660,7 @@ export const catalog = [
     {
         "id": "ex-050",
         "name": "Dumbbell Front Raise",
-        "es": "Elevaciones frontales",
+        "es": "Elevaciones frontales con mancuernas",
         "muscle": "Shoulders",
         "secondary": [
             "Triceps",
@@ -686,7 +686,7 @@ export const catalog = [
     {
         "id": "ex-052",
         "name": "Rear Delt Fly",
-        "es": "Aperturas posteriores",
+        "es": "Aperturas para deltoides posterior",
         "muscle": "Shoulders",
         "secondary": [
             "Triceps",
@@ -699,7 +699,7 @@ export const catalog = [
     {
         "id": "ex-053",
         "name": "Reverse Pec Deck",
-        "es": "Contractora inversa",
+        "es": "Aperturas inversas en máquina",
         "muscle": "Shoulders",
         "secondary": [
             "Triceps",
@@ -725,7 +725,7 @@ export const catalog = [
     {
         "id": "ex-055",
         "name": "Face Pull",
-        "es": "Face pull",
+        "es": "Tirón a la cara (face pull)",
         "muscle": "Shoulders",
         "secondary": [
             "Triceps",
@@ -788,7 +788,7 @@ export const catalog = [
     {
         "id": "ex-060",
         "name": "Dumbbell Curl",
-        "es": "Curl con mancuernas",
+        "es": "Curl de bíceps con mancuernas",
         "muscle": "Biceps",
         "secondary": [
             "Forearms"
@@ -800,7 +800,7 @@ export const catalog = [
     {
         "id": "ex-061",
         "name": "Alternating Dumbbell Curl",
-        "es": "Curl alternado",
+        "es": "Curl alternado con mancuernas",
         "muscle": "Biceps",
         "secondary": [
             "Forearms"
@@ -824,7 +824,7 @@ export const catalog = [
     {
         "id": "ex-063",
         "name": "Incline Dumbbell Curl",
-        "es": "Curl inclinado",
+        "es": "Curl inclinado con mancuernas",
         "muscle": "Biceps",
         "secondary": [
             "Forearms"
@@ -896,7 +896,7 @@ export const catalog = [
     {
         "id": "ex-069",
         "name": "Machine Biceps Curl",
-        "es": "Curl en máquina",
+        "es": "Curl de bíceps en máquina",
         "muscle": "Biceps",
         "secondary": [
             "Forearms"
@@ -944,7 +944,7 @@ export const catalog = [
     {
         "id": "ex-073",
         "name": "Rope Pushdown",
-        "es": "Extensión con cuerda",
+        "es": "Extensión de tríceps con cuerda",
         "muscle": "Triceps",
         "secondary": [
             "Shoulders"
@@ -956,7 +956,7 @@ export const catalog = [
     {
         "id": "ex-074",
         "name": "Reverse Grip Pushdown",
-        "es": "Extensión supina",
+        "es": "Extensión de tríceps con agarre supino",
         "muscle": "Triceps",
         "secondary": [
             "Shoulders"
@@ -968,7 +968,7 @@ export const catalog = [
     {
         "id": "ex-075",
         "name": "Overhead Cable Extension",
-        "es": "Extensión sobre cabeza en polea",
+        "es": "Extensión de tríceps sobre la cabeza en polea",
         "muscle": "Triceps",
         "secondary": [
             "Shoulders"
@@ -992,7 +992,7 @@ export const catalog = [
     {
         "id": "ex-077",
         "name": "Dumbbell Overhead Extension",
-        "es": "Extensión sobre cabeza con mancuerna",
+        "es": "Extensión de tríceps sobre la cabeza con mancuerna",
         "muscle": "Triceps",
         "secondary": [
             "Shoulders"
@@ -1184,7 +1184,7 @@ export const catalog = [
     {
         "id": "ex-093",
         "name": "Barbell Back Squat",
-        "es": "Sentadilla trasera",
+        "es": "Sentadilla trasera con barra",
         "muscle": "Quads",
         "secondary": [
             "Glutes",
@@ -1275,7 +1275,7 @@ export const catalog = [
     {
         "id": "ex-100",
         "name": "Leg Extension",
-        "es": "Extensión de rodilla",
+        "es": "Extensión de cuádriceps en máquina",
         "muscle": "Quads",
         "secondary": [
             "Glutes",
@@ -1288,7 +1288,7 @@ export const catalog = [
     {
         "id": "ex-101",
         "name": "Single Leg Extension",
-        "es": "Extensión unilateral",
+        "es": "Extensión unilateral de cuádriceps",
         "muscle": "Quads",
         "secondary": [
             "Glutes",
@@ -1457,7 +1457,7 @@ export const catalog = [
     {
         "id": "ex-114",
         "name": "Lying Leg Curl",
-        "es": "Curl femoral acostado",
+        "es": "Curl femoral acostado en máquina",
         "muscle": "Hamstrings",
         "secondary": [
             "Glutes",
@@ -1470,7 +1470,7 @@ export const catalog = [
     {
         "id": "ex-115",
         "name": "Seated Leg Curl",
-        "es": "Curl femoral sentado",
+        "es": "Curl femoral sentado en máquina",
         "muscle": "Hamstrings",
         "secondary": [
             "Glutes",
@@ -1483,7 +1483,7 @@ export const catalog = [
     {
         "id": "ex-116",
         "name": "Standing Leg Curl",
-        "es": "Curl femoral de pie",
+        "es": "Curl femoral de pie en máquina",
         "muscle": "Hamstrings",
         "secondary": [
             "Glutes",
@@ -1535,7 +1535,7 @@ export const catalog = [
     {
         "id": "ex-120",
         "name": "Barbell Hip Thrust",
-        "es": "Hip thrust con barra",
+        "es": "Empuje de cadera con barra",
         "muscle": "Glutes",
         "secondary": [
             "Hamstrings",
@@ -1548,7 +1548,7 @@ export const catalog = [
     {
         "id": "ex-121",
         "name": "Smith Hip Thrust",
-        "es": "Hip thrust en Smith",
+        "es": "Empuje de cadera en Smith",
         "muscle": "Glutes",
         "secondary": [
             "Hamstrings",
@@ -1561,7 +1561,7 @@ export const catalog = [
     {
         "id": "ex-122",
         "name": "Machine Hip Thrust",
-        "es": "Hip thrust en máquina",
+        "es": "Empuje de cadera en máquina",
         "muscle": "Glutes",
         "secondary": [
             "Hamstrings",
@@ -1851,7 +1851,7 @@ export const catalog = [
     {
         "id": "ex-148",
         "name": "Dead Bug",
-        "es": "Dead bug",
+        "es": "Bicho muerto (dead bug)",
         "muscle": "Abs",
         "secondary": [],
         "equipment": "Bodyweight",
@@ -1861,7 +1861,7 @@ export const catalog = [
     {
         "id": "ex-149",
         "name": "Bird Dog",
-        "es": "Bird dog",
+        "es": "Extensión contralateral (bird dog)",
         "muscle": "Abs",
         "secondary": [],
         "equipment": "Bodyweight",
@@ -2034,7 +2034,7 @@ export const catalog = [
     {
         "id": "ex-163",
         "name": "Kettlebell Swing",
-        "es": "Swing con kettlebell",
+        "es": "Balanceo con pesa rusa",
         "muscle": "Full body",
         "secondary": [
             "Glutes",
@@ -2049,7 +2049,7 @@ export const catalog = [
     {
         "id": "ex-164",
         "name": "Kettlebell Clean",
-        "es": "Clean con kettlebell",
+        "es": "Cargada con pesa rusa",
         "muscle": "Full body",
         "secondary": [
             "Glutes",
@@ -2064,7 +2064,7 @@ export const catalog = [
     {
         "id": "ex-165",
         "name": "Kettlebell Snatch",
-        "es": "Snatch con kettlebell",
+        "es": "Arrancada con pesa rusa",
         "muscle": "Full body",
         "secondary": [
             "Glutes",
@@ -2165,5 +2165,165 @@ export const catalog = [
         "equipment": "Bodyweight",
         "measure": "body",
         "instructions": "Brace before each rep and use a controlled technique suitable for the load."
+    },
+    {
+        "id": "cardio-01",
+        "name": "Outdoor Running",
+        "es": "Carrera al aire libre",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Outdoor",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-02",
+        "name": "Treadmill Running",
+        "es": "Carrera en cinta",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Treadmill",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-03",
+        "name": "Outdoor Walking",
+        "es": "Caminata al aire libre",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Outdoor",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-04",
+        "name": "Treadmill Walking",
+        "es": "Caminata en cinta",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Treadmill",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-05",
+        "name": "Outdoor Cycling",
+        "es": "Ciclismo al aire libre",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Bicycle",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-06",
+        "name": "Stationary Bike",
+        "es": "Bicicleta fija",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Stationary bike",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-07",
+        "name": "Stair Climber",
+        "es": "Escaladora (StairMaster)",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Stair climber",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-08",
+        "name": "Elliptical",
+        "es": "Elíptica",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Elliptical",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-09",
+        "name": "Indoor Rowing",
+        "es": "Remo ergómetro",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Rowing machine",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-10",
+        "name": "Swimming",
+        "es": "Natación",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Pool",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-11",
+        "name": "Soccer",
+        "es": "Fútbol",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Outdoor",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-12",
+        "name": "Jump Rope",
+        "es": "Salto a la cuerda",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Jump rope",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-13",
+        "name": "HIIT",
+        "es": "Intervalos de alta intensidad",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Other",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-14",
+        "name": "Hiking",
+        "es": "Senderismo",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Outdoor",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-15",
+        "name": "Air Bike",
+        "es": "Bicicleta de aire",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Air bike",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
+    },
+    {
+        "id": "cardio-16",
+        "name": "SkiErg",
+        "es": "Ergómetro de esquí",
+        "muscle": "Cardio",
+        "secondary": [],
+        "equipment": "Ski ergometer",
+        "measure": "cardio",
+        "instructions": "Log duration and distance when available. / Registra la duración y la distancia cuando corresponda."
     }
 ];

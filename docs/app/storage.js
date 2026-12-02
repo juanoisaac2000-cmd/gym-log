@@ -29,7 +29,7 @@ export function normalize(raw) {
     if (!s.settings || !['lb', 'kg'].includes(s.settings.unit) || !['es', 'en'].includes(s.settings.language) || !['dark', 'light', 'auto'].includes(s.settings.theme) || !/^#[0-9a-f]{6}$/i.test(s.settings.accent) || !str(s.settings.name) || !validNum(s.settings.rest, 0, 3600) || !validNum(s.settings.increment) || !Array.isArray(s.settings.dashboard) || !s.settings.goals || !validNum(s.settings.weekStart, 0, 6))
         throw Error('Invalid settings');
     for (const e of s.exercises) {
-        if (!str(e.name) || !str(e.es) || !str(e.muscle) || !str(e.equipment) || !Array.isArray(e.secondary) || !['load', 'body', 'assisted', 'time'].includes(e.measure))
+        if (!str(e.name) || !str(e.es) || !str(e.muscle) || !str(e.equipment) || !Array.isArray(e.secondary) || !['load', 'body', 'assisted', 'time', 'cardio'].includes(e.measure))
             throw Error('Invalid exercise');
     }
     const months = new Set();
@@ -65,6 +65,10 @@ export function normalize(raw) {
             for (const z of e.sets) {
                 if (!str(z.id) || !validNum(z.weight) || !Number.isInteger(z.reps) || !validNum(z.reps, 0, 500) || !validNum(z.seconds, 0, 86400) || !(z.rir === null || validNum(z.rir, 0, 20)) || !(z.rpe === null || validNum(z.rpe, 0, 10)) || typeof z.done !== 'boolean' || !['working', 'warmup', 'drop', 'failure', 'backoff', 'superset', 'restpause'].includes(z.kind) || !str(z.notes))
                     throw Error('Invalid set');
+                if (z.drops !== undefined && (!Array.isArray(z.drops) || z.drops.length > 100 || z.drops.some(d => !str(d.id) || !validNum(d.weight) || !Number.isInteger(d.reps) || !validNum(d.reps, 0, 500) || (d.rir != null && !validNum(d.rir, 0, 20)) || (d.seconds != null && !validNum(d.seconds, 0, 3600)))))
+                    throw Error('Invalid drops');
+                if (z.cardio !== undefined && (!z.cardio || !validNum(z.cardio.distanceKm, 0, 10000) || Object.values(z.cardio).some(v => !validNum(v, 0, 1e6))))
+                    throw Error('Invalid cardio');
             }
         }
     }
@@ -85,7 +89,14 @@ export function normalize(raw) {
     }
     return s;
 }
-export function parseBackup(text) { const b = JSON.parse(text); if (b.app !== 'GYM LOG' || b.version !== 1)
-    throw Error('Unsupported backup version'); return normalize(b.data); }
-export function backup(s) { return JSON.stringify({ app: 'GYM LOG', version: 1, exportedAt: new Date().toISOString(), data: s }, null, 2); }
+export function parseBackup(text) { const b = JSON.parse(text); if (b.app !== 'GYM LOG' || ![1, 2].includes(b.version))
+    throw Error('Unsupported backup version'); return migrate(normalize(b.data)); }
+export function backup(s) { return JSON.stringify({ app: 'GYM LOG', version: 2, exportedAt: new Date().toISOString(), data: s }, null, 2); }
 export const seed = () => initial(catalog);
+export function migrate(s) { var _a; (_a = s.settings).distanceUnit ?? (_a.distanceUnit = s.settings.unit === 'lb' ? 'mi' : 'km'); const original = { "ex-001": "Press de banca", "ex-004": "Press con mancuernas", "ex-008": "Aperturas inclinadas", "ex-010": "Aperturas ascendentes", "ex-011": "Aperturas descendentes", "ex-012": "Contractora de pecho", "ex-015": "Press inclinado en Smith", "ex-032": "Remo con apoyo de pecho", "ex-047": "Elevaciones laterales", "ex-050": "Elevaciones frontales", "ex-052": "Aperturas posteriores", "ex-053": "Contractora inversa", "ex-055": "Face pull", "ex-060": "Curl con mancuernas", "ex-061": "Curl alternado", "ex-063": "Curl inclinado", "ex-069": "Curl en máquina", "ex-073": "Extensión con cuerda", "ex-074": "Extensión supina", "ex-075": "Extensión sobre cabeza en polea", "ex-077": "Extensión sobre cabeza con mancuerna", "ex-093": "Sentadilla trasera", "ex-100": "Extensión de rodilla", "ex-101": "Extensión unilateral", "ex-114": "Curl femoral acostado", "ex-115": "Curl femoral sentado", "ex-116": "Curl femoral de pie", "ex-120": "Hip thrust con barra", "ex-121": "Hip thrust en Smith", "ex-122": "Hip thrust en máquina", "ex-148": "Dead bug", "ex-149": "Bird dog", "ex-163": "Swing con kettlebell", "ex-164": "Clean con kettlebell", "ex-165": "Snatch con kettlebell" }; for (const e of s.exercises) {
+    const updated = catalog.find(x => x.id === e.id);
+    if (updated && original[e.id] === e.es)
+        e.es = updated.es;
+} const existing = new Set(s.exercises.map(x => x.id)); for (const e of catalog)
+    if (!existing.has(e.id))
+        s.exercises.push({ ...e }); return s; }

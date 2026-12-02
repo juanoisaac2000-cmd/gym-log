@@ -1,4 +1,4 @@
-export const muscles = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs', 'Traps', 'Full body'];
+export const muscles = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs', 'Traps', 'Full body', 'Cardio'];
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export const iso = () => new Date().toISOString();
 export const dateKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -9,7 +9,7 @@ export const clone = (x) => JSON.parse(JSON.stringify(x));
 export const kg = (x, u) => u === 'lb' ? x * 0.45359237 : x;
 export const display = (x, u) => Math.round((u === 'lb' ? x / 0.45359237 : x) * 100) / 100;
 export const epley = (w, r) => r >= 1 && r <= 10 ? w * (1 + r / 30) : null;
-export const defaults = { name: '', unit: 'lb', language: 'es', theme: 'dark', accent: '#b9f54b', rest: 90, increment: 2.26796185, weekStart: 1, dateFormat: 'locale', warmups: false, dashboard: ['week', 'month', 'volume', 'time', 'compliance', 'streak', 'records', 'body', 'comparison'], goals: Object.fromEntries(muscles.map(m => [m, 12])) };
+export const defaults = { name: '', distanceUnit: 'mi', unit: 'lb', language: 'es', theme: 'dark', accent: '#b9f54b', rest: 90, increment: 2.26796185, weekStart: 1, dateFormat: 'locale', warmups: false, dashboard: ['week', 'month', 'volume', 'time', 'compliance', 'streak', 'records', 'body', 'comparison'], goals: Object.fromEntries(muscles.map(m => [m, 12])) };
 export const blankDay = (name = '') => ({ id: uid(), name, exercises: [], rest: true });
 export const target = (exerciseId, s) => ({ id: uid(), exerciseId, sets: 3, min: 8, max: 12, rir: 2, rest: s.rest, increment: s.increment });
 export const blankProgram = (month) => ({ id: uid(), month, name: '', goal: '', days: Array.from({ length: 7 }, () => blankDay()), weeks: {}, created: iso(), modified: iso() });
@@ -20,11 +20,16 @@ export function planned(s, date) { const override = s.schedule.find(x => x.date 
     return; const d = fromDate(date); const w = String(Math.floor((d.getDate() - 1 + ((new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) % 7)) / 7) + 1); return (p.weeks[w] || p.days)[(d.getDay() + 6) % 7]; }
 export const completed = (s) => s.sessions.filter(x => x.status !== 'active').sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
 export const setsFor = (e, warm = false) => e.sets.filter(x => x.done && (warm || x.kind !== 'warmup'));
-export const volume = (e, warm = false) => e.exercise.measure === 'load' || e.exercise.measure === 'body' ? setsFor(e, warm).reduce((a, x) => a + x.weight * x.reps, 0) : 0;
-export const stats = (s, warm = false) => ({ sets: s.exercises.reduce((a, e) => a + setsFor(e, warm).length, 0), reps: s.exercises.reduce((a, e) => a + setsFor(e, warm).reduce((n, x) => n + (e.exercise.measure === 'time' ? 0 : x.reps), 0), 0), volume: s.exercises.reduce((a, e) => a + volume(e, warm), 0), minutes: Math.max(0, Math.round(((s.end || s.pausedAt || Date.now()) - s.start - s.pausedMs) / 60000)) });
+export const segments = (z) => [{ weight: z.weight, reps: z.reps }, ...(['drop', 'restpause'].includes(z.kind) ? z.drops || [] : [])];
+export const distance = (km, u) => u === 'mi' ? km / 1.609344 : km;
+export const toKm = (n, u) => u === 'mi' ? n * 1.609344 : n;
+export const cardioMetrics = (e) => { const a = setsFor(e); const seconds = a.reduce((n, z) => n + z.seconds, 0), km = a.reduce((n, z) => n + (z.cardio?.distanceKm || 0), 0); return { seconds, km, speed: seconds > 0 ? km * 3600 / seconds : 0, pace: km > 0 ? seconds / km : 0 }; };
+export const roundDone = (s, e, j) => !e.target.group || s.exercises.filter(x => x.target.group === e.target.group).every(x => !x.sets[j] || x.sets[j].done);
+export const volume = (e, warm = false) => e.exercise.measure === 'load' || e.exercise.measure === 'body' ? setsFor(e, warm).reduce((a, x) => a + segments(x).reduce((n, d) => n + d.weight * d.reps, 0), 0) : 0;
+export const stats = (s, warm = false) => ({ sets: s.exercises.reduce((a, e) => a + (e.exercise.measure === 'cardio' ? 0 : setsFor(e, warm).length), 0), reps: s.exercises.reduce((a, e) => a + setsFor(e, warm).reduce((n, x) => n + (['time', 'cardio'].includes(e.exercise.measure) ? 0 : segments(x).reduce((m, d) => m + d.reps, 0)), 0), 0), volume: s.exercises.reduce((a, e) => a + volume(e, warm), 0), cardioSeconds: s.exercises.filter(e => e.exercise.measure === 'cardio').reduce((n, e) => n + cardioMetrics(e).seconds, 0), cardioKm: s.exercises.filter(e => e.exercise.measure === 'cardio').reduce((n, e) => n + cardioMetrics(e).km, 0), minutes: Math.max(0, Math.round(((s.end || s.pausedAt || Date.now()) - s.start - s.pausedMs) / 60000)) });
 export function previous(s, id, before = Infinity) { return completed(s).filter(x => x.start < before).reverse().flatMap(x => x.exercises.filter(e => e.exercise.id === id && e.sets.some(z => z.done)).map(e => ({ session: x, log: e })))[0]; }
 export function makeLog(s, t) { const exercise = s.exercises.find(x => x.id === t.exerciseId); if (!exercise)
-    throw Error('Exercise missing'); const old = previous(s, exercise.id)?.log.sets.filter(x => x.done && x.kind !== 'warmup') || []; return { id: uid(), exercise: clone(exercise), target: clone(t), notes: '', sets: Array.from({ length: t.sets }, (_, i) => ({ id: uid(), weight: old[i]?.weight ?? t.weight ?? 0, reps: old[i]?.reps ?? (exercise.measure === 'time' ? 0 : t.min), rir: old[i]?.rir ?? null, rpe: null, kind: 'working', done: false, notes: '', seconds: old[i]?.seconds ?? 0 })) }; }
+    throw Error('Exercise missing'); const old = previous(s, exercise.id)?.log.sets.filter(x => x.done && x.kind !== 'warmup') || []; return { id: uid(), exercise: clone(exercise), target: clone(t), notes: '', sets: Array.from({ length: exercise.measure === 'cardio' ? 1 : t.sets }, (_, i) => ({ id: uid(), weight: old[i]?.weight ?? t.weight ?? 0, reps: old[i]?.reps ?? (['time', 'cardio'].includes(exercise.measure) ? 0 : t.min), rir: old[i]?.rir ?? null, rpe: null, kind: 'working', done: false, notes: '', seconds: old[i]?.seconds ?? t.duration ?? 0, ...(exercise.measure === 'cardio' ? { cardio: { distanceKm: old[i]?.cardio?.distanceKm ?? 0 } } : {}) })) }; }
 export function startSession(s, d, date = dateKey()) { return { id: uid(), date, name: d?.name || 'Free workout', dayId: d?.id, start: Date.now(), pausedMs: 0, status: 'active', modified: iso(), exercises: (d?.exercises || []).map(t => makeLog(s, t)) }; }
 export function records(s, id) { const best = new Map(), events = []; for (const session of completed(s))
     for (const e of session.exercises) {
@@ -33,19 +38,32 @@ export function records(s, id) { const best = new Map(), events = []; for (const
         const ss = setsFor(e, s.settings.warmups);
         if (!ss.length)
             continue;
-        const candidates = [['sets', ss.length], ['volume', volume(e, s.settings.warmups)]];
-        for (const x of ss) {
-            if (e.exercise.measure === 'load' || e.exercise.measure === 'body') {
-                candidates.push(['weight', x.weight], [`reps@${x.weight.toFixed(6)}`, x.reps]);
-                const est = e.exercise.measure === 'load' ? epley(x.weight, x.reps) : null;
-                if (est !== null)
-                    candidates.push(['1RM', est]);
+        if (e.exercise.measure === 'cardio') {
+            const c = cardioMetrics(e);
+            for (const [type, value] of [['cardio distance', c.km], ['cardio duration', c.seconds], ['cardio speed', c.speed]]) {
+                const key = e.exercise.id + '|' + type;
+                if (value > 0 && (!best.has(key) || value > best.get(key).value)) {
+                    const r = { id: key, type, value, date: session.date, sessionId: session.id, exercise: e.exercise };
+                    best.set(key, r);
+                    events.push(r);
+                }
             }
-            else if (e.exercise.measure === 'time')
-                candidates.push(['seconds', x.seconds]);
-            else
-                candidates.push(['reps', x.reps]);
+            continue;
         }
+        const candidates = [['sets', ss.length], ['volume', volume(e, s.settings.warmups)]];
+        for (const z of ss)
+            for (const x of segments(z).map(d => ({ ...z, ...d }))) {
+                if (e.exercise.measure === 'load' || e.exercise.measure === 'body') {
+                    candidates.push(['weight', x.weight], [`reps@${x.weight.toFixed(6)}`, x.reps]);
+                    const est = e.exercise.measure === 'load' ? epley(x.weight, x.reps) : null;
+                    if (est !== null)
+                        candidates.push(['1RM', est]);
+                }
+                else if (e.exercise.measure === 'time')
+                    candidates.push(['seconds', x.seconds]);
+                else
+                    candidates.push(['reps', x.reps]);
+            }
         for (const [type, value] of candidates) {
             if (value <= 0)
                 continue;
