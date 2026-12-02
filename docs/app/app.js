@@ -6,6 +6,7 @@ import { Icon, Graph } from './visuals.js';
 const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const english = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const kinds = ['working', 'warmup', 'drop', 'failure', 'backoff', 'superset', 'restpause'];
+const VERSION = '1.3.0';
 const tabs = [['home', 'Inicio', 'Home'], ['dumbbell', 'Entrenar', 'Train'], ['calendar', 'Rutinas', 'Routines'], ['chart', 'Progreso', 'Progress'], ['user', 'Perfil', 'Profile']];
 const fmt = (n) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
 const time = (ms) => { const n = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
@@ -17,14 +18,86 @@ const field = (label, node) => React.createElement("label", { className: "field"
 const num = (label, value, onChange, min = 0, max = 10000, step = 1) => React.createElement("input", { "aria-label": label, type: "number", inputMode: step === 1 ? 'numeric' : 'decimal', min: min, max: max, step: step, value: value, onChange: e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= min && n <= max && (step !== 1 || Number.isInteger(n)))
         onChange(n); } });
 const button = (label, click, cls = 'secondary') => React.createElement("button", { className: cls, onClick: click }, label);
+class PageGuard extends React.Component {
+    constructor() {
+        super(...arguments);
+        this.state = { failed: false };
+    }
+    componentDidCatch(error) { console.error('GYM LOG page error', error); this.setState({ failed: true }); }
+    render() { return this.state.failed ? React.createElement("section", { className: "card" },
+        React.createElement("h2", null, this.props.es ? 'No se pudo abrir esta pantalla' : 'Could not open this screen'),
+        React.createElement("p", null, this.props.es ? 'Tus datos no se han borrado.' : 'Your data has not been deleted.'),
+        React.createElement("button", { onClick: this.props.onHome }, this.props.es ? 'Volver a Inicio' : 'Back to Home')) : React.createElement(PageContent, { renderPage: this.props.children }); }
+}
+function PageContent({ renderPage }) { return React.createElement(React.Fragment, null, renderPage()); }
 export class App extends React.Component {
     constructor() {
         super(...arguments);
-        this.state = { routineText: '', routinePreview: null, routineDestination: '', routineError: '', data: null, tab: 0, month: dateKey().slice(0, 7), week: 'base', day: 0, date: dateKey(), modal: '', search: '', muscle: '', equip: '', favorites: false, editId: '', exerciseId: '', range: '3m', metric: 'weight', customStart: shiftDate(dateKey(), -28), customEnd: dateKey(), progressTab: 'exercises', now: Date.now(), error: '', message: '', saving: false, libraryMode: '', newExercise: false, editExercise: '', summary: '', bodyDraft: {}, phaseDraft: {} };
+        this.state = { updateStatus: '', updateReady: false, routineText: '', routinePreview: null, routineDestination: '', routineError: '', data: null, tab: 0, month: dateKey().slice(0, 7), week: 'base', day: 0, date: dateKey(), modal: '', search: '', muscle: '', equip: '', favorites: false, editId: '', exerciseId: '', range: '3m', metric: 'weight', customStart: shiftDate(dateKey(), -28), customEnd: dateKey(), progressTab: 'exercises', now: Date.now(), error: '', message: '', saving: false, libraryMode: '', newExercise: false, editExercise: '', summary: '', bodyDraft: {}, phaseDraft: {} };
         this.queue = Promise.resolve();
         this.beeped = 0;
         this.current = null;
         this.restoring = false;
+        this.updating = false;
+        this.updateRequested = false;
+        this.closeModal = () => { if (document.activeElement instanceof HTMLElement)
+            document.activeElement.blur(); this.setState({ modal: '', newExercise: false, editExercise: '' }); };
+        this.handleKey = (e) => { if (e.key === 'Escape' && this.state.modal)
+            this.closeModal(); };
+        this.onControllerChange = () => { if (this.updateRequested && !this.active)
+            window.location.reload(); };
+        this.onUpdateMessage = (e) => { if (e.data?.type === 'GYM_UPDATE_BLOCKED') {
+            this.updateRequested = false;
+            this.setState({ updateStatus: this.t('Cierra las otras ventanas de GYM LOG y vuelve a intentar.', 'Close other GYM LOG windows and try again.') });
+        } };
+        this.checkUpdate = async () => { if (this.updating)
+            return; this.updating = true; try {
+            if (!('serviceWorker' in navigator))
+                throw Error('Service Worker unavailable');
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (!reg)
+                throw Error('Service Worker not registered');
+            this.setState({ updateStatus: this.t('Buscando…', 'Checking…') });
+            await reg.update();
+            const candidate = reg.installing;
+            if (candidate)
+                await new Promise(resolve => { let timer; const done = () => { if (['installed', 'activated', 'redundant'].includes(candidate.state)) {
+                    clearTimeout(timer);
+                    candidate.removeEventListener('statechange', done);
+                    resolve();
+                } }; timer = setTimeout(() => { candidate.removeEventListener('statechange', done); resolve(); }, 12000); candidate.addEventListener('statechange', done); done(); });
+            this.setState({ updateReady: !!reg.waiting, updateStatus: reg.waiting ? this.t('Actualización lista.', 'Update ready.') : this.t('No hay una actualización lista.', 'No update ready.') });
+        }
+        catch (e) {
+            this.setState({ updateStatus: this.t('No se pudo buscar la actualización. Comprueba tu conexión.', 'Could not check for updates. Check your connection.') });
+        }
+        finally {
+            this.updating = false;
+        } };
+        this.applyUpdate = async () => { if (this.active || this.restoring) {
+            this.setState({ updateStatus: this.t('Finaliza el entrenamiento antes de actualizar.', 'Finish the workout before updating.') });
+            return;
+        } try {
+            await this.queue;
+            if (this.active || this.state.error || this.restoring)
+                throw Error('Save not confirmed');
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (!reg?.waiting) {
+                this.setState({ updateReady: false, updateStatus: this.t('No hay una actualización pendiente.', 'No pending update.') });
+                return;
+            }
+            this.updateRequested = true;
+            reg.waiting.postMessage({ type: 'GYM_ACTIVATE_UPDATE' });
+            this.setState({ updateStatus: this.t('Activando actualización…', 'Activating update…') });
+            setTimeout(() => { if (this.updateRequested) {
+                this.updateRequested = false;
+                this.setState({ updateStatus: this.t('Si no se actualizó, cierra todas las ventanas y abre la app de nuevo.', 'If not updated, close all windows and reopen the app.') });
+            } }, 15000);
+        }
+        catch (e) {
+            this.updateRequested = false;
+            this.setState({ updateStatus: this.t('No se pudo confirmar el guardado o la actualización.', 'Could not confirm save or update.') });
+        } };
         this.t = (es, en) => this.state.data?.settings.language === 'en' ? en : es;
         this.name = (e) => { const a = this.s.exercises.find(x => x.id === e.id); return this.s.settings.language === 'es' ? (a?.es || e.es) : e.name; };
         this.label = (v) => this.s.settings.language === 'en' ? v : { Chest: 'Pecho', Back: 'Espalda', Shoulders: 'Hombros', Biceps: 'Bíceps', Triceps: 'Tríceps', Forearms: 'Antebrazos', Quads: 'Cuádriceps', Hamstrings: 'Isquiotibiales', Glutes: 'Glúteos', Calves: 'Gemelos', Abs: 'Abdominales', Traps: 'Trapecios', 'Full body': 'Cuerpo completo', Cardio: 'Cardio', Barbell: 'Barra', Dumbbells: 'Mancuernas', Cable: 'Polea', Machine: 'Máquina', 'Smith machine': 'Máquina Smith', Bodyweight: 'Peso corporal', Kettlebells: 'Pesas rusas', Bands: 'Bandas elásticas', Other: 'Otro', Outdoor: 'Al aire libre', Treadmill: 'Cinta de correr', Bicycle: 'Bicicleta', 'Stationary bike': 'Bicicleta fija', 'Stair climber': 'Escaladora', Elliptical: 'Elíptica', 'Rowing machine': 'Remo ergómetro', Pool: 'Piscina', 'Jump rope': 'Cuerda', 'Air bike': 'Bicicleta de aire', 'Ski ergometer': 'Ergómetro de esquí', working: 'Efectiva', warmup: 'Calentamiento', drop: 'Serie descendente', failure: 'Al fallo', backoff: 'Serie de descarga', superset: 'Superserie', restpause: 'Rest-pause', load: 'Carga externa', body: 'Peso corporal', assisted: 'Asistido', time: 'Tiempo', cardio: 'Cardio', weight: 'Peso máximo', average: 'Peso promedio', reps: 'Repeticiones', volume: 'Volumen', sets: 'Series', frequency: 'Frecuencia', seconds: 'Duración', speed: 'Velocidad', distance: 'Distancia', pace: 'Ritmo', dark: 'Oscuro', light: 'Claro', auto: 'Automático' }[v] || v;
@@ -33,7 +106,8 @@ export class App extends React.Component {
         this.change = (fn) => { if (!this.current || this.restoring)
             return; const s = clone(this.current); fn(s); this.current = s; this.setState({ data: s, saving: true }); this.applyTheme(s); this.queue = this.queue.catch(() => { }).then(() => this.props.store.save(s)).then(() => { if (this.current === s)
             this.setState({ saving: false, error: '' }); }).catch(e => this.setState({ error: 'Error de almacenamiento / Storage error: ' + String(e), saving: false })); };
-        this.nav = (tab) => { this.setState({ tab, modal: '', editId: '' }); window.scrollTo(0, 0); };
+        this.nav = (tab) => { if (document.activeElement instanceof HTMLElement)
+            document.activeElement.blur(); this.setState({ tab, modal: '', editId: '', newExercise: false, editExercise: '' }, () => { window.scrollTo(0, 0); document.querySelector('.main')?.scrollTo(0, 0); }); };
         this.openLibrary = (mode) => this.setState({ modal: 'library', libraryMode: mode, search: '', muscle: '', equip: '', favorites: false, newExercise: false, editExercise: '' });
         this.editSession = (id, fn) => this.change(s => { const x = s.sessions.find(x => x.id === id); if (x) {
             fn(x);
@@ -96,7 +170,7 @@ export class App extends React.Component {
             this.setState({ routineText: text, routinePreview: null, routineError: String(e) });
         } };
     }
-    async componentDidMount() { try {
+    async componentDidMount() { window.addEventListener('keydown', this.handleKey); navigator.serviceWorker?.addEventListener('controllerchange', this.onControllerChange); navigator.serviceWorker?.addEventListener('message', this.onUpdateMessage); try {
         const s = migrate(await this.props.store.load());
         this.current = s;
         this.setState({ data: s });
@@ -122,7 +196,7 @@ export class App extends React.Component {
         }
         catch { }
     } }, 1000); }
-    componentWillUnmount() { clearInterval(this.tick); clearTimeout(this.messageTick); }
+    componentWillUnmount() { window.removeEventListener('keydown', this.handleKey); navigator.serviceWorker?.removeEventListener('controllerchange', this.onControllerChange); navigator.serviceWorker?.removeEventListener('message', this.onUpdateMessage); clearInterval(this.tick); clearTimeout(this.messageTick); }
     get s() { return this.state.data; }
     get active() { return this.s.sessions.find(x => x.status === 'active'); }
     get unit() { return this.s.settings.unit; }
@@ -456,6 +530,9 @@ export class App extends React.Component {
             } }, 'primary'))))); }
     routines() { const p = this.program, d = this.day, week = this.state.week; return React.createElement(React.Fragment, null,
         this.header(this.t('PLANIFICACIÓN', 'PLANNING'), this.t('Rutinas', 'Routines')),
+        React.createElement("button", { className: "back-home", onClick: () => this.nav(0) },
+            "\u2190 ",
+            this.t('Volver a Inicio', 'Back to Home')),
         React.createElement("div", { className: "row wrap" },
             button(this.t('Importar rutina / JSON', 'Import routine / JSON'), this.openRoutineImport, 'primary'),
             p && button(this.t('Exportar rutina', 'Export routine'), () => download('gym-log-routine-' + p.month + '.json', exportRoutine(p), 'application/json')),
@@ -892,10 +969,27 @@ export class App extends React.Component {
                         this.restoring = false;
                     } } })),
             button(this.t('Solicitar almacenamiento persistente', 'Request persistent storage'), async () => { const ok = await navigator.storage?.persist?.(); this.toast(ok ? 'Persistent storage granted' : 'Persistence not guaranteed; keep backups'); }))),
-        this.card(this.t('Instalar en iPhone', 'Install on iPhone'), React.createElement(React.Fragment, null,
-            React.createElement("p", null, this.t('Abre la dirección HTTPS en Safari. Pulsa Compartir → Añadir a pantalla de inicio → Abrir como app web (si aparece). Abre GYM LOG desde su icono y espera la carga inicial antes de desconectarte.', 'Open the HTTPS address in Safari. Tap Share → Add to Home Screen → Open as Web App (if available). Open GYM LOG from its icon and complete the first load before going offline.')),
-            React.createElement("p", { className: "muted" }, this.t('El sonido del descanso puede no ejecutarse con el iPhone bloqueado. Las actualizaciones se activan al cerrar todas las ventanas de la app.', 'Rest audio may not run while iPhone is locked. Updates activate after all app windows close.')))),
-        React.createElement("footer", null, "GYM LOG \u00B7 v1.1 \u00B7 Local first")); }
+        this.card(this.t('Instalar aplicación', 'Install app'), React.createElement(React.Fragment, null,
+            React.createElement("h3", null, "iPhone / iPad"),
+            React.createElement("p", null, this.t('En Safari, abre GYM LOG, pulsa Compartir → Añadir a pantalla de inicio → Abrir como app web (si aparece).', 'In Safari, open GYM LOG, tap Share → Add to Home Screen → Open as Web App (if available).')),
+            React.createElement("h3", null, "Android / Google Chrome"),
+            React.createElement("p", null, this.t('Abre GYM LOG en Chrome. Pulsa ⋮ → Instalar aplicación o Añadir a pantalla de inicio → Instalar. Si solo aparece Crear acceso directo, elige Instalar cuando esté disponible.', 'Open GYM LOG in Chrome. Tap ⋮ → Install app or Add to Home screen → Install. If only Create shortcut appears, choose Install when available.')),
+            React.createElement("h3", null, "Samsung Internet"),
+            React.createElement("p", null, this.t('Abre GYM LOG en Samsung Internet. Usa el icono de instalación de la barra de direcciones o la opción de añadir a pantalla de inicio en el menú.', 'Open GYM LOG in Samsung Internet. Use the install icon in the address bar or the Add to Home screen option in the menu.')),
+            React.createElement("p", { className: "muted" }, this.t('Abre la app desde su icono con Internet antes de usarla sin conexión. El historial no se sincroniza entre dispositivos; usa exportación JSON y restauración voluntaria.', 'Open the app from its icon online before using it offline. History is not synced between devices; use JSON export and voluntary restore.')))),
+        this.card(this.t('Actualizaciones', 'Updates'), React.createElement(React.Fragment, null,
+            React.createElement("p", null,
+                this.t('Versión instalada', 'Installed version'),
+                ": ",
+                React.createElement("strong", null, VERSION)),
+            button(this.t('Buscar actualizaciones', 'Check for updates'), this.checkUpdate, 'secondary full'),
+            this.state.updateReady && button(this.t('Actualizar ahora', 'Update now'), this.applyUpdate, 'primary'),
+            this.state.updateStatus && React.createElement("p", { role: "status" }, this.state.updateStatus),
+            React.createElement("p", { className: "muted" }, this.t('Guarda un respaldo y termina cualquier entrenamiento antes de actualizar. No borres los datos del sitio.', 'Save a backup and finish any workout before updating. Do not clear site data.')))),
+        React.createElement("footer", null,
+            "GYM LOG \u00B7 v",
+            VERSION,
+            " \u00B7 Local first")); }
     summary() { const s = this.s.sessions.find(x => x.id === this.state.summary); if (!s)
         return null; const a = stats(s, this.s.settings.warmups), prev = completed(this.s).filter(x => x.start < s.start && (x.dayId === s.dayId && s.dayId || x.name === s.name)).pop(), r = records(this.s).events.filter(x => x.sessionId === s.id); return React.createElement(React.Fragment, null,
         React.createElement("div", { className: "hero" },
@@ -932,7 +1026,7 @@ export class App extends React.Component {
                 error,
                 " ",
                 React.createElement("button", { onClick: () => this.change(() => { }) }, "Retry")),
-            tab === 0 ? this.dashboard() : tab === 1 ? this.train() : tab === 2 ? this.routines() : tab === 3 ? this.progressPage() : this.profile()),
+            React.createElement(PageGuard, { key: tab, onHome: () => this.nav(0), es: this.s.settings.language === 'es' }, () => tab === 0 ? this.dashboard() : tab === 1 ? this.train() : tab === 2 ? this.routines() : tab === 3 ? this.progressPage() : this.profile())),
         this.active && tab !== 1 && React.createElement("button", { className: "active-banner", onClick: () => this.nav(1) },
             React.createElement(Icon, { name: "dumbbell" }),
             this.active.name,
@@ -945,11 +1039,14 @@ export class App extends React.Component {
             React.createElement("span", null, this.t(es, en))))),
         React.createElement("div", { className: "save-status", role: "status" }, saving ? 'Saving…' : this.t('Guardado local', 'Saved locally')),
         message && React.createElement("div", { className: "toast", role: "status" }, message),
-        modal && React.createElement("div", { className: "overlay", role: "dialog", "aria-modal": "true", "aria-label": modal },
+        modal && React.createElement("div", { className: "overlay", role: "dialog", "aria-label": modal, onClick: e => { if (e.target === e.currentTarget)
+                this.closeModal(); } },
             React.createElement("div", { className: "sheet" },
                 React.createElement("div", { className: "sheet-head" },
                     React.createElement("h2", null, modal === 'library' ? this.t('Ejercicios', 'Exercises') : modal === 'templates' ? 'Templates' : modal === 'routine-import' ? this.t('Importar rutina', 'Import routine') : this.t('Resumen', 'Summary')),
-                    React.createElement("button", { "aria-label": "Close dialog", onClick: () => this.setState({ modal: '' }) },
+                    React.createElement("button", { className: "close-sheet", "aria-label": "Close dialog", onClick: this.closeModal },
+                        this.t('Cerrar', 'Close'),
+                        " ",
                         React.createElement(Icon, { name: "close" }))),
                 modal === 'library' ? this.library() : modal === 'routine-import' ? this.routineImport() : modal === 'templates' ? this.s.templates.map(d => React.createElement("button", { key: d.id, className: "line-item", onClick: () => { if (confirm('Replace day with template?')) {
                         this.editDay(x => Object.assign(x, copyDay(d)));
@@ -958,5 +1055,6 @@ export class App extends React.Component {
                     d.name || 'Template',
                     " \u00B7 ",
                     d.exercises.length,
-                    React.createElement(Icon, { name: "chevron" }))) : this.summary()))); }
+                    React.createElement(Icon, { name: "chevron" }))) : this.summary(),
+                React.createElement("button", { className: "secondary full", onClick: this.closeModal }, this.t('Volver / Cerrar', 'Back / Close'))))); }
 }
