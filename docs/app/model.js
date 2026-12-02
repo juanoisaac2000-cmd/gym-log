@@ -18,6 +18,27 @@ export function copyProgram(p, month) { return { ...clone(p), id: uid(), month, 
 export function planned(s, date) { const override = s.schedule.find(x => x.date === date); if (override)
     return override.skipped ? undefined : override.day; const p = s.programs.find(x => x.month === date.slice(0, 7)); if (!p)
     return; const d = fromDate(date); const w = String(Math.floor((d.getDate() - 1 + ((new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) % 7)) / 7) + 1); return (p.weeks[w] || p.days)[(d.getDay() + 6) % 7]; }
+export function workoutChoices(s, date) {
+    const out = [];
+    const valid = (d) => !d.rest && d.exercises.length > 0;
+    const month = date.slice(0, 7), programs = s.programs.slice().sort((a, b) => a.month === b.month ? 0 : a.month === month ? -1 : b.month === month ? 1 : b.month.localeCompare(a.month));
+    for (const p of programs) {
+        const add = (days, week) => days.forEach((day, weekday) => { if (valid(day))
+            out.push({ key: `${p.id}:${week}:${weekday}:${day.id}`, day, month: p.month, week, weekday, programName: p.name, archived: p.archived }); });
+        add(p.days, 'base');
+        for (const [week, days] of Object.entries(p.weeks).sort(([a], [b]) => Number(a) - Number(b)))
+            add(days, week);
+    }
+    for (const day of s.templates)
+        if (valid(day))
+            out.push({ key: `template:${day.id}`, day, template: true });
+    return out;
+}
+export function resolveWorkout(s, date, key) { if (key === 'free')
+    return undefined; if (key === 'today') {
+    const d = planned(s, date);
+    return d && !d.rest && d.exercises.length ? d : undefined;
+} return workoutChoices(s, date).find(x => x.key === key)?.day; }
 export const completed = (s) => s.sessions.filter(x => x.status !== 'active').sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
 export const setsFor = (e, warm = false) => e.sets.filter(x => x.done && (warm || x.kind !== 'warmup'));
 export const segments = (z) => [{ weight: z.weight, reps: z.reps }, ...(['drop', 'restpause'].includes(z.kind) ? z.drops || [] : [])];
