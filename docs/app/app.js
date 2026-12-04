@@ -6,7 +6,7 @@ import { Icon, Graph } from './visuals.js';
 const weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const english = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const kinds = ['working', 'warmup', 'drop', 'failure', 'backoff', 'superset', 'restpause'];
-const VERSION = '1.3.3';
+const VERSION = '1.3.4';
 const tabs = [['home', 'Inicio', 'Home'], ['dumbbell', 'Entrenar', 'Train'], ['calendar', 'Rutinas', 'Routines'], ['chart', 'Progreso', 'Progress'], ['user', 'Perfil', 'Profile']];
 const fmt = (n) => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
 const time = (ms) => { const n = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
@@ -15,8 +15,18 @@ const csv = (rows) => rows.map(r => r.map(x => '"' + String(x ?? '').replace(/^[
 const field = (label, node) => React.createElement("label", { className: "field" },
     React.createElement("span", null, label),
     node);
-const num = (label, value, onChange, min = 0, max = 10000, step = 1) => React.createElement("input", { "aria-label": label, type: "number", inputMode: step === 1 ? 'numeric' : 'decimal', min: min, max: max, step: step, value: value, onChange: e => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= min && n <= max && (step !== 1 || Number.isInteger(n)))
-        onChange(n); } });
+class NumericInput extends React.Component {
+    constructor() {
+        super(...arguments);
+        this.state = { draft: '', focused: false };
+    }
+    render() { const { label, value, onChange, min, max, step } = this.props; return React.createElement("input", { "aria-label": label, type: "text", inputMode: step === 1 ? 'numeric' : 'decimal', autoComplete: "off", spellCheck: false, value: this.state.focused ? this.state.draft : String(value), onFocus: e => { this.setState({ focused: true, draft: String(value) }); if (String(value) === '0')
+            e.currentTarget.select(); }, onChange: e => { const draft = e.target.value; const pattern = step === 1 ? /^\d*$/ : /^\d*(?:[.,]\d*)?$/; if (!pattern.test(draft))
+            return; this.setState({ draft }); if (!draft || /[.,]$/.test(draft))
+            return; const n = Number(draft.replace(',', '.')); if (Number.isFinite(n) && n >= min && n <= max && (step !== 1 || Number.isInteger(n)))
+            onChange(n); }, onBlur: () => this.setState({ focused: false, draft: '' }) }); }
+}
+const num = (label, value, onChange, min = 0, max = 10000, step = 1) => React.createElement(NumericInput, { label: label, value: value, onChange: onChange, min: min, max: max, step: step });
 const button = (label, click, cls = 'secondary') => React.createElement("button", { className: cls, onClick: click }, label);
 class PageGuard extends React.Component {
     constructor() {
@@ -33,9 +43,13 @@ function PageContent({ renderPage }) { return React.createElement(React.Fragment
 export class App extends React.Component {
     constructor() {
         super(...arguments);
-        this.state = { homeWorkout: 'today', routineEditing: false, updateStatus: '', updateReady: false, routineText: '', routinePreview: null, routineDestination: '', routineError: '', data: null, tab: 0, month: dateKey().slice(0, 7), week: 'base', day: 0, date: dateKey(), modal: '', search: '', muscle: '', equip: '', favorites: false, editId: '', exerciseId: '', range: '3m', metric: 'weight', customStart: shiftDate(dateKey(), -28), customEnd: dateKey(), progressTab: 'exercises', now: Date.now(), error: '', message: '', saving: false, libraryMode: '', newExercise: false, editExercise: '', summary: '', bodyDraft: {}, phaseDraft: {} };
+        this.state = { keepAwake: false, wakeStatus: '', homeWorkout: 'today', routineEditing: false, updateStatus: '', updateReady: false, routineText: '', routinePreview: null, routineDestination: '', routineError: '', data: null, tab: 0, month: dateKey().slice(0, 7), week: 'base', day: 0, date: dateKey(), modal: '', search: '', muscle: '', equip: '', favorites: false, editId: '', exerciseId: '', range: '3m', metric: 'weight', customStart: shiftDate(dateKey(), -28), customEnd: dateKey(), progressTab: 'exercises', now: Date.now(), error: '', message: '', saving: false, libraryMode: '', newExercise: false, editExercise: '', summary: '', bodyDraft: {}, phaseDraft: {} };
         this.queue = Promise.resolve();
         this.beeped = 0;
+        this.sounded = 0;
+        this.wakePending = false;
+        this.wakeAttemptAt = 0;
+        this.disposed = false;
         this.current = null;
         this.restoring = false;
         this.updating = false;
@@ -98,6 +112,89 @@ export class App extends React.Component {
             this.updateRequested = false;
             this.setState({ updateStatus: this.t('No se pudo confirmar el guardado o la actualización.', 'Could not confirm save or update.') });
         } };
+        // AudioContext is unlocked by a user gesture; browsers may suspend it in background.
+        this.unlockAudio = () => { try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC && !this.audio)
+                this.audio = new AC();
+            return this.audio?.resume().then(() => this.checkRest()).catch(() => { });
+        }
+        catch {
+            return undefined;
+        } };
+        this.playRestSound = () => { const a = this.audio; if (!a || a.state !== 'running')
+            return false; try {
+            const start = a.currentTime;
+            for (let i = 0; i < 3; i++) {
+                const o = a.createOscillator(), g = a.createGain(), t = start + i * .25;
+                o.type = 'sine';
+                o.frequency.value = i === 2 ? 880 : 660;
+                g.gain.setValueAtTime(0, t);
+                g.gain.linearRampToValueAtTime(.13, t + .015);
+                g.gain.exponentialRampToValueAtTime(.001, t + .18);
+                o.connect(g);
+                g.connect(a.destination);
+                o.onended = () => { o.disconnect(); g.disconnect(); };
+                o.start(t);
+                o.stop(t + .2);
+            }
+            return true;
+        }
+        catch {
+            return false;
+        } };
+        this.checkRest = () => { if (this.disposed)
+            return; const now = Date.now(), a = this.current?.sessions.find(x => x.status === 'active'), end = a?.restUntil; if (Math.floor(now / 1000) !== Math.floor(this.state.now / 1000))
+            this.setState({ now }); if (!end || now < end)
+            return; if (end !== this.beeped) {
+            this.beeped = end;
+            this.toast(this.t('Descanso terminado', 'Rest complete'));
+            try {
+                navigator.vibrate?.([150, 80, 150]);
+            }
+            catch { }
+        } if (end !== this.sounded && now - end < 120000 && this.playRestSound())
+            this.sounded = end; };
+        this.onReturn = () => { if (document.visibilityState === 'hidden')
+            return; this.checkRest(); if (this.audio && this.audio.state !== 'running')
+            this.audio.resume().then(this.checkRest).catch(() => { }); this.wakeAttemptAt = 0; void this.syncWake(); };
+        this.syncWake = async () => { const end = this.current?.sessions.find(x => x.status === 'active')?.restUntil; const want = !!(this.state.keepAwake && end && end > Date.now() && document.visibilityState === 'visible' && !this.disposed); if (!want) {
+            if (this.wake) {
+                const w = this.wake;
+                this.wake = undefined;
+                await w.release().catch(() => { });
+            }
+            return;
+        } if (this.wake && !this.wake.released || this.wakePending || Date.now() - this.wakeAttemptAt < 10000)
+            return; this.wakeAttemptAt = Date.now(); const api = navigator.wakeLock; if (!api) {
+            this.setState({ wakeStatus: this.t('No disponible en este navegador.', 'Unavailable in this browser.') });
+            return;
+        } this.wakePending = true; try {
+            const w = await api.request('screen');
+            const latest = this.current?.sessions.find(x => x.status === 'active')?.restUntil;
+            if (this.disposed || !this.state.keepAwake || !latest || latest <= Date.now() || document.visibilityState !== 'visible') {
+                await w.release();
+                return;
+            }
+            this.wake = w;
+            this.setState({ wakeStatus: this.t('Pantalla activa durante el descanso.', 'Screen stays awake during rest.') });
+            w.addEventListener('release', () => { if (this.wake === w)
+                this.wake = undefined; if (!this.disposed)
+                this.setState({ wakeStatus: '' }); });
+        }
+        catch {
+            if (!this.disposed)
+                this.setState({ wakeStatus: this.t('No se pudo mantener la pantalla activa.', 'Could not keep screen awake.') });
+        }
+        finally {
+            this.wakePending = false;
+        } };
+        this.startRest = (id, seconds) => { void this.unlockAudio(); this.editSession(id, s => s.restUntil = Date.now() + seconds * 1000); void this.syncWake(); };
+        this.nativeRest = () => { const end = this.current?.sessions.find(x => x.status === 'active')?.restUntil, seconds = Math.ceil(((end || 0) - Date.now()) / 1000); if (seconds <= 0) {
+            this.toast(this.t('No hay un descanso activo.', 'No active rest timer.'));
+            return;
+        } window.location.href = 'shortcuts://run-shortcut?name=GYM%20LOG%20Rest&input=text&text=' + encodeURIComponent(String(seconds)); };
+        this.isAppleMobile = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         this.t = (es, en) => this.state.data?.settings.language === 'en' ? en : es;
         this.name = (e) => { const a = this.s.exercises.find(x => x.id === e.id); return this.s.settings.language === 'es' ? (a?.es || e.es) : e.name; };
         this.label = (v) => this.s.settings.language === 'en' ? v : { Chest: 'Pecho', Back: 'Espalda', Shoulders: 'Hombros', Biceps: 'Bíceps', Triceps: 'Tríceps', Forearms: 'Antebrazos', Quads: 'Cuádriceps', Hamstrings: 'Isquiotibiales', Glutes: 'Glúteos', Calves: 'Gemelos', Abs: 'Abdominales', Traps: 'Trapecios', 'Full body': 'Cuerpo completo', Cardio: 'Cardio', Barbell: 'Barra', Dumbbells: 'Mancuernas', Cable: 'Polea', Machine: 'Máquina', 'Smith machine': 'Máquina Smith', Bodyweight: 'Peso corporal', Kettlebells: 'Pesas rusas', Bands: 'Bandas elásticas', Other: 'Otro', Outdoor: 'Al aire libre', Treadmill: 'Cinta de correr', Bicycle: 'Bicicleta', 'Stationary bike': 'Bicicleta fija', 'Stair climber': 'Escaladora', Elliptical: 'Elíptica', 'Rowing machine': 'Remo ergómetro', Pool: 'Piscina', 'Jump rope': 'Cuerda', 'Air bike': 'Bicicleta de aire', 'Ski ergometer': 'Ergómetro de esquí', working: 'Efectiva', warmup: 'Calentamiento', drop: 'Serie descendente', failure: 'Al fallo', backoff: 'Serie de descarga', superset: 'Superserie', restpause: 'Rest-pause', load: 'Carga externa', body: 'Peso corporal', assisted: 'Asistido', time: 'Tiempo', cardio: 'Cardio', weight: 'Peso máximo', average: 'Peso promedio', reps: 'Repeticiones', volume: 'Volumen', sets: 'Series', frequency: 'Frecuencia', seconds: 'Duración', speed: 'Velocidad', distance: 'Distancia', pace: 'Ritmo', dark: 'Oscuro', light: 'Claro', auto: 'Automático' }[v] || v;
@@ -152,13 +249,7 @@ export class App extends React.Component {
         this.toggle = (s, e, z) => { if (!z.done && ((['time', 'cardio'].includes(e.exercise.measure) && z.seconds <= 0) || (!['time', 'cardio'].includes(e.exercise.measure) && (z.reps <= 0 || (['drop', 'restpause'].includes(z.kind) && (z.drops || []).some(d => d.reps <= 0)))))) {
             this.toast(this.t('Introduce un valor válido', 'Enter a valid value'));
             return;
-        } try {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            if (AC && !this.audio)
-                this.audio = new AC();
-            this.audio?.resume().catch(() => { });
-        }
-        catch { } this.editSession(s.id, x => { const set = x.exercises.find(y => y.id === e.id).sets.find(y => y.id === z.id); set.done = !set.done; if (set.done && x.status === 'active' && e.exercise.measure !== 'cardio') {
+        } void this.unlockAudio(); this.editSession(s.id, x => { const set = x.exercises.find(y => y.id === e.id).sets.find(y => y.id === z.id); set.done = !set.done; if (set.done && x.status === 'active' && e.exercise.measure !== 'cardio') {
             if (roundDone(x, e, e.sets.findIndex(y => y.id === z.id)))
                 x.restUntil = Date.now() + e.target.rest * 1000;
             else
@@ -185,7 +276,7 @@ export class App extends React.Component {
             this.setState({ routineText: text, routinePreview: null, routineError: String(e) });
         } };
     }
-    async componentDidMount() { window.addEventListener('keydown', this.handleKey); navigator.serviceWorker?.addEventListener('controllerchange', this.onControllerChange); navigator.serviceWorker?.addEventListener('message', this.onUpdateMessage); try {
+    async componentDidMount() { window.addEventListener('keydown', this.handleKey); window.addEventListener('focus', this.onReturn); window.addEventListener('pageshow', this.onReturn); document.addEventListener('visibilitychange', this.onReturn); navigator.serviceWorker?.addEventListener('controllerchange', this.onControllerChange); navigator.serviceWorker?.addEventListener('message', this.onUpdateMessage); try {
         const s = migrate(await this.props.store.load());
         this.current = s;
         this.setState({ data: s });
@@ -195,23 +286,8 @@ export class App extends React.Component {
     }
     catch (e) {
         this.setState({ error: String(e) });
-    } this.tick = setInterval(() => { const now = Date.now(); this.setState({ now }); const a = this.current?.sessions.find(x => x.status === 'active'); if (a?.restUntil && now >= a.restUntil && a.restUntil !== this.beeped) {
-        this.beeped = a.restUntil;
-        this.toast(this.t('Descanso terminado', 'Rest complete'));
-        try {
-            if (this.audio?.state === 'running') {
-                const o = this.audio.createOscillator(), g = this.audio.createGain();
-                o.connect(g);
-                g.connect(this.audio.destination);
-                o.frequency.value = 660;
-                g.gain.value = .1;
-                o.start();
-                o.stop(this.audio.currentTime + .22);
-            }
-        }
-        catch { }
-    } }, 1000); }
-    componentWillUnmount() { window.removeEventListener('keydown', this.handleKey); navigator.serviceWorker?.removeEventListener('controllerchange', this.onControllerChange); navigator.serviceWorker?.removeEventListener('message', this.onUpdateMessage); clearInterval(this.tick); clearTimeout(this.messageTick); }
+    } this.checkRest(); this.tick = setInterval(() => { this.checkRest(); void this.syncWake(); }, 250); }
+    componentWillUnmount() { this.disposed = true; window.removeEventListener('keydown', this.handleKey); window.removeEventListener('focus', this.onReturn); window.removeEventListener('pageshow', this.onReturn); document.removeEventListener('visibilitychange', this.onReturn); navigator.serviceWorker?.removeEventListener('controllerchange', this.onControllerChange); navigator.serviceWorker?.removeEventListener('message', this.onUpdateMessage); clearInterval(this.tick); clearTimeout(this.messageTick); void this.syncWake(); this.audio?.close().catch(() => { }); }
     get s() { return this.state.data; }
     get active() { return this.s.sessions.find(x => x.status === 'active'); }
     get unit() { return this.s.settings.unit; }
@@ -421,12 +497,21 @@ export class App extends React.Component {
                     React.createElement("small", null, this.t('DESCANSO', 'REST TIMER')),
                     React.createElement("strong", { className: rest ? 'accent' : '' }, time(rest))),
                 React.createElement("div", { className: "timer-buttons" },
-                    [30, 60, 90, 120, 180, 240].map(n => React.createElement("button", { key: n, onClick: () => this.editSession(x.id, s => s.restUntil = Date.now() + n * 1000) },
+                    [30, 60, 90, 120, 180, 240].map(n => React.createElement("button", { key: n, onClick: () => this.startRest(x.id, n) },
                         n,
                         "s")),
-                    React.createElement("button", { onClick: () => { const n = Number(prompt(this.t('Segundos de descanso', 'Rest seconds'), '90')); if (n > 0 && n <= 3600)
-                            this.editSession(x.id, s => s.restUntil = Date.now() + n * 1000); } }, "Custom"),
-                    React.createElement("button", { onClick: () => this.editSession(x.id, s => s.restUntil = undefined) }, "Stop"))),
+                    React.createElement("button", { onClick: () => { const n = Number(prompt(this.t('Segundos de descanso', 'Rest seconds'), '90')); if (Number.isFinite(n) && n > 0 && n <= 3600)
+                            this.startRest(x.id, n); } }, "Custom"),
+                    React.createElement("button", { onClick: () => this.editSession(x.id, s => s.restUntil = undefined) }, this.t('Detener', 'Stop'))),
+                React.createElement("div", { className: "rest-options" },
+                    button(this.t('Probar sonido', 'Test sound'), () => { void this.unlockAudio()?.then(() => { if (!this.playRestSound())
+                        this.toast(this.t('No se pudo reproducir el sonido.', 'Could not play sound.')); }); }),
+                    React.createElement("label", { className: "switch" },
+                        React.createElement("input", { type: "checkbox", checked: this.state.keepAwake, onChange: ev => this.setState({ keepAwake: ev.target.checked, wakeStatus: '' }, () => { this.wakeAttemptAt = 0; void this.syncWake(); }) }),
+                        this.t('Mantener pantalla activa durante el descanso', 'Keep screen awake during rest')),
+                    this.state.wakeStatus && React.createElement("small", { role: "status" }, this.state.wakeStatus),
+                    this.isAppleMobile() && rest > 0 && button(this.t('Temporizador del iPhone (Atajo)', 'iPhone timer (Shortcut)'), this.nativeRest, 'secondary full'),
+                    React.createElement("small", null, this.t('El sonido en segundo plano no está garantizado. Para bloquear el teléfono, usa Reloj/Siri o configura el atajo en Perfil.', 'Background sound is not guaranteed. To lock your phone, use Clock/Siri or set up the shortcut in Profile.')))),
             x.exercises.map((e, i) => this.exerciseCard(x, e, i)),
             button(this.t('+ Agregar ejercicio', '+ Add exercise'), () => this.openLibrary('session'), 'secondary full'),
             live ? React.createElement(React.Fragment, null,
@@ -1050,6 +1135,11 @@ export class App extends React.Component {
             React.createElement("h3", null, "Samsung Internet"),
             React.createElement("p", null, this.t('Abre GYM LOG en Samsung Internet. Usa el icono de instalación de la barra de direcciones o la opción de añadir a pantalla de inicio en el menú.', 'Open GYM LOG in Samsung Internet. Use the install icon in the address bar or the Add to Home screen option in the menu.')),
             React.createElement("p", { className: "muted" }, this.t('Abre la app desde su icono con Internet antes de usarla sin conexión. El historial no se sincroniza entre dispositivos; usa exportación JSON y restauración voluntaria.', 'Open the app from its icon online before using it offline. History is not synced between devices; use JSON export and voluntary restore.')))),
+        this.card(this.t('Alertas de descanso', 'Rest alerts'), React.createElement(React.Fragment, null,
+            React.createElement("p", null, this.t('El temporizador interno sigue funcionando al cambiar de pestaña en GYM LOG, pero iOS y Android pueden suspender la app al bloquear el teléfono.', 'The internal timer works across GYM LOG tabs, but iOS and Android may suspend the app when the phone locks.')),
+            React.createElement("h3", null, "iPhone / Shortcuts"),
+            React.createElement("p", null, this.t('En Atajos, crea un atajo llamado GYM LOG Rest. Añade la acción Número, usa Entrada del atajo como valor y añade Iniciar temporizador con ese número de segundos. Guarda y prueba el atajo. Durante un descanso, pulsa Temporizador del iPhone para enviarlo a Reloj.', 'In Shortcuts, create a shortcut named GYM LOG Rest. Add the Number action, set its value to Shortcut Input, and add Start Timer using that number of seconds. Save and test it. During rest, tap iPhone timer to send it to Clock.')),
+            React.createElement("p", { className: "muted" }, this.t('El temporizador de Reloj es independiente: si cambias o detienes el descanso en GYM LOG, cancela o ajusta también el de Reloj. En Android puedes usar Reloj o el asistente del dispositivo.', 'The Clock timer is independent: if you change or stop rest in GYM LOG, also cancel or adjust Clock. On Android, use Clock or your device assistant.')))),
         this.card(this.t('Actualizaciones', 'Updates'), React.createElement(React.Fragment, null,
             React.createElement("p", null,
                 this.t('Versión instalada', 'Installed version'),
@@ -1104,7 +1194,7 @@ export class App extends React.Component {
             React.createElement(Icon, { name: "dumbbell" }),
             this.active.name,
             " \u00B7 ",
-            time((this.active.pausedAt || this.state.now) - this.active.start - this.active.pausedMs),
+            this.active.restUntil ? this.active.restUntil > this.state.now ? this.t('Descanso', 'Rest') + ' ' + time(Math.ceil((this.active.restUntil - this.state.now) / 1000) * 1000) : this.t('Descanso terminado', 'Rest complete') : time((this.active.pausedAt || this.state.now) - this.active.start - this.active.pausedMs),
             " ",
             React.createElement(Icon, { name: "chevron" })),
         React.createElement("nav", { className: "nav select-none", "aria-label": "Main navigation" }, tabs.map(([icon, es, en], i) => React.createElement("button", { key: icon, className: tab === i ? 'active' : '', "aria-current": tab === i ? 'page' : undefined, onClick: () => this.nav(i) },
